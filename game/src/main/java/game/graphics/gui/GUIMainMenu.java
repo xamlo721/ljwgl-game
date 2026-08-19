@@ -28,6 +28,8 @@ import com.xamlo.core.engine.graphics.components.gui.TextField;
 import com.xamlo.core.engine.graphics.api.gui.TextLineSpec;
 import com.xamlo.core.engine.graphics.components.gui.TextBlock;
 import com.xamlo.core.engine.graphics.components.gui.EnumAlignment;
+import com.xamlo.core.engine.graphics.components.gui.EnumImageStretch;
+import com.xamlo.core.engine.graphics.components.gui.EnumOrientation;
 import com.xamlo.core.engine.graphics.components.gui.PushButton;
 import com.xamlo.core.engine.graphics.components.gui.Widget;
 import com.xamlo.core.engine.graphics.components.gui.UIElementGeometry;
@@ -329,14 +331,8 @@ public class GUIMainMenu extends AbstractScene {
 		demoTabs.addTab("Info", pageOne);
 		demoTabs.addTab("Stats", pageTwo);
 		demoTabs.addTab("About", pageThree);
-		ImageView previewImage = new ImageView();
-		pageOne.addChild(previewImage);
-		previewImage.setImage((AbstractTexture) puttonImage);
-		previewImage.resize(new UIElementGeometry(126, 60, 100, 100));
 
-		// ScrollArea: «журнал чата» выше окна по высоте; колесо над областью
-		// прокручивает содержимое, вышедшее за край обрезается и недоступно.
-		final CheckBox cbPwdMask = new CheckBox("Password mask for name field");
+final CheckBox cbPwdMask = new CheckBox("Password mask for name field");
 		widgetsPanel.addChild(cbPwdMask);
 		cbPwdMask.resize(new UIElementGeometry(14, 946, 352, 30));
 		cbPwdMask.setClickListener(button -> nameField.setPasswordMode(cbPwdMask.isChecked()));
@@ -367,6 +363,99 @@ public class GUIMainMenu extends AbstractScene {
 			line.resize(new UIElementGeometry(0, i * lineHeight, 352, lineHeight));
 		}
 		chatLog.setContentSize(352, lineCount * lineHeight);
+
+		// ================= ВИЗУАЛЬНЫЕ ПРОВЕРКИ (вторая колонка, временно) ===========
+		final Widget checkCol = new Widget(menuBg);
+		checkCol.setBackgroundColor(new Color(5, 6, 12, 200));
+		checkCol.resize(new UIElementGeometry(1000, 0, 430, 1080));
+		Label colTitle = new Label("VISUAL CHECKS");
+		checkCol.addChild(colTitle);
+		colTitle.setAlignment(EnumAlignment.LEFT);
+		colTitle.setPadding(10);
+		colTitle.setTextColor(new Color(255, 210, 90));
+		colTitle.setFont(menuFontKey);
+		colTitle.resize(new UIElementGeometry(14, 96, 400, 34));
+
+		// --- E3: один спрайт в четырёх режимах растяжки -----------------------------
+		Label stHead = new Label("Stretch modes (E3) — same sprite");
+		checkCol.addChild(stHead);
+		stHead.setAlignment(EnumAlignment.LEFT);
+		stHead.setPadding(8);
+		stHead.setTextColor(new Color(170, 190, 230));
+		stHead.resize(new UIElementGeometry(14, 150, 400, 20));
+		final EnumImageStretch[] vModes = {EnumImageStretch.FILL, EnumImageStretch.FIT,
+				EnumImageStretch.CENTER, EnumImageStretch.NINEPATCH};
+		String[] vCaptions = {"FILL", "FIT", "CENTER", "NINEPATCH"};
+		int[][] vXY = {{18, 184}, {226, 184}, {18, 288}, {226, 288}};
+		for (int i = 0; i < vModes.length; i++) {
+			Label cap = new Label(vCaptions[i]);
+			checkCol.addChild(cap);
+			cap.setAlignment(EnumAlignment.LEFT);
+			cap.setPadding(4);
+			cap.setBackgroundColor(new Color(0, 0, 0, 0));
+			cap.setTextColor(new Color(150, 170, 220));
+			cap.resize(new UIElementGeometry(vXY[i][0], vXY[i][1] - 18, 190, 16));
+			ImageView iv = new ImageView();
+			checkCol.addChild(iv);
+			iv.setImage((AbstractTexture) puttonImage);
+			if (vModes[i] == EnumImageStretch.FILL || vModes[i] == EnumImageStretch.CENTER) {
+				iv.setBackgroundColor(new Color(40, 44, 58, 255)); // виден запас вокруг картинки
+			} else {
+				iv.setBackgroundColor(new Color(0, 0, 0, 0));
+			}
+			iv.setStretchMode(vModes[i]);
+			if (vModes[i] == EnumImageStretch.NINEPATCH) {
+				iv.setNinePatchInsets(12, 12, 12, 12);
+			}
+			iv.resize(new UIElementGeometry(vXY[i][0], vXY[i][1], 190, 84));
+		}
+
+		// --- E1+E2: клавиатура и фокус ---------------------------------------------
+		Label kbHead = new Label("Keyboard focus (E1+E2): Tab cycles, Enter/Space activates");
+		checkCol.addChild(kbHead);
+		kbHead.setAlignment(EnumAlignment.LEFT);
+		kbHead.setPadding(8);
+		kbHead.setTextColor(new Color(170, 190, 230));
+		kbHead.resize(new UIElementGeometry(14, 420, 400, 20));
+		final CheckBox chkSpace = new CheckBox("Press Space on me");
+		checkCol.addChild(chkSpace);
+		chkSpace.resize(new UIElementGeometry(18, 456, 320, 30));
+		RadioButton rbA = new RadioButton("Radio A", "focus-demo-group");
+		checkCol.addChild(rbA);
+		rbA.setChecked(true);
+		rbA.resize(new UIElementGeometry(18, 494, 320, 30));
+		RadioButton rbB = new RadioButton("Radio B", "focus-demo-group");
+		checkCol.addChild(rbB);
+		rbB.resize(new UIElementGeometry(18, 532, 320, 30));
+		PushButton btnDis = new PushButton("Disabled look (no input)");
+		checkCol.addChild(btnDis);
+		btnDis.setEnabled(false);
+		btnDis.setBackgroundColor(new Color(255, 255, 255, 96));
+		btnDis.setBackgroundImage((AbstractTexture) puttonImage);
+		btnDis.resize(new UIElementGeometry(18, 572, 320, 32));
+
+		// --- E5: скроллбары ---------------------------------------------------------
+		Label sbHead = new Label("Scrollbars (E5): wheel or drag the thumb");
+		checkCol.addChild(sbHead);
+		sbHead.setAlignment(EnumAlignment.LEFT);
+		sbHead.setPadding(8);
+		sbHead.setTextColor(new Color(170, 190, 230));
+		sbHead.resize(new UIElementGeometry(14, 640, 400, 20));
+		final ScrollArea miniLog = new ScrollArea();
+		checkCol.addChild(miniLog);
+		miniLog.setBackgroundColor(new Color(16, 18, 24, 220));
+		miniLog.resize(new UIElementGeometry(18, 672, 394, 240));
+		for (int i = 0; i < 20; i++) {
+			Label line = new Label(String.format("[%02d] scroll me to see entries", i + 1));
+			line.setAlignment(EnumAlignment.LEFT);
+			line.setPadding(6);
+			line.setBackgroundColor(i % 2 == 0 ? new Color(24, 27, 34) : new Color(30, 34, 42));
+			line.setTextColor(new Color(210, 210, 210));
+			miniLog.getContent().addChild(line);
+			line.resize(new UIElementGeometry(0, i * 18, 394, 18));
+		}
+		miniLog.setContentSize(394, 20 * 18);
+		miniLog.enableScrollBar(EnumOrientation.VERTICAL, true);
 
 		this.addElement(menuBg);
 
