@@ -2,6 +2,7 @@ package game;
 
 import com.xamlo.core.engine.graphics.api.components.ICamera;
 import com.xamlo.core.engine.graphics.components.DefaultSceneController;
+import com.xamlo.core.engine.graphics.viewport.LogicalViewport;
 import com.xamlo.core.engine.graphics.renderers.DefaultSceneRenderer;
 import com.xamlo.engine.api.resources.IResourceLoader;
 import com.xamlo.engine.resource.SimpleResourceLoader;
@@ -31,7 +32,10 @@ public class GameApplication {
 		ICamera cam = new PrimitiveCamera();
 		cam.move(new Vector3f(0.0f, 0.0f, 1.5f));//Костыль, чтобы рисовало меню нормально
 		
-		engine = new Engine(cam, new GUIMainMenu(resourceLoader), new DefaultSceneRenderer(resourceLoader), new DefaultSceneController());
+		// ВРЕМЕННО для E9-проверки: идентичная сетка == legacy-константы, рендер не меняется.
+		DefaultSceneController controller = new DefaultSceneController();
+		controller.setLogicalViewport(new LogicalViewport(1920, 1080));
+engine = new Engine(cam, new GUIMainMenu(resourceLoader), new DefaultSceneRenderer(resourceLoader), controller);
 		//engine = new Engine(cam, new PrimitiveScene(resourceLoader), new DefaultSceneRenderer(resourceLoader));
 //		planet = new PlanetGenerator();
 	}

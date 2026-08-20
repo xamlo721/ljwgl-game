@@ -36,6 +36,9 @@ import com.xamlo.core.engine.graphics.components.gui.UIElementGeometry;
 import com.xamlo.engine.api.resources.ITextureResource;
 import com.xamlo.engine.api.resources.IFontResource;
 import com.xamlo.engine.api.resources.IResourceLoader;
+import net.lenni0451.asmevents.EventManager;
+import net.lenni0451.asmevents.event.EventTarget;
+import com.xamlo.engine.device.events.WindowResizeEvent;
 
 public class GUIMainMenu extends AbstractScene {
 
@@ -457,6 +460,22 @@ final CheckBox cbPwdMask = new CheckBox("Password mask for name field");
 		miniLog.setContentSize(394, 20 * 18);
 		miniLog.enableScrollBar(EnumOrientation.VERTICAL, true);
 
+		// --- E9: живой размер окна (ВРЕМЕННО для проверки resize-цепочки) -----------
+		Label rsHead = new Label("Window resize (E9): drag a window edge");
+		checkCol.addChild(rsHead);
+		rsHead.setAlignment(EnumAlignment.LEFT);
+		rsHead.setPadding(8);
+		rsHead.setTextColor(new Color(170, 190, 230));
+		rsHead.resize(new UIElementGeometry(14, 940, 400, 20));
+		final Label rsLive = new Label("no resize events yet");
+		checkCol.addChild(rsLive);
+		rsLive.setAlignment(EnumAlignment.LEFT);
+		rsLive.setPadding(6);
+		rsLive.setBackgroundColor(new Color(16, 18, 24, 220));
+		rsLive.setTextColor(new Color(120, 220, 160));
+		rsLive.resize(new UIElementGeometry(14, 968, 400, 22));
+		EventManager.register(new ResizeProbe(rsLive));
+
 		this.addElement(menuBg);
 
 	}
@@ -468,6 +487,24 @@ final CheckBox cbPwdMask = new CheckBox("Password mask for name field");
 		}		
 		for (AbstractRenderableObject obj : super.objects) {
 			obj.release();
+		}
+	}
+
+	/** ВРЕМЕННОЙ E9-зонд: пишет в метку каждое событие изменения размера окна.
+	 * Публичный — сгенерированный вызывающий EventManager живёт в чужом пакете. */
+	public static final class ResizeProbe {
+
+		private final Label target;
+		private int count = 0;
+
+		ResizeProbe(final Label label) {
+			this.target = label;
+		}
+
+		@EventTarget(noParamEvents = WindowResizeEvent.class)
+		public void onWindowResize(WindowResizeEvent event) {
+			this.count++;
+			this.target.setText(String.format("event #%d — window %dx%d", this.count, event.getWidth(), event.getHeight()));
 		}
 	}
 
