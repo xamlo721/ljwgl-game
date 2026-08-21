@@ -66,3 +66,7 @@
   and check for `render glyph:` log lines.
 - Running the game regenerates `font_atlas_0.png` in the working dir; it is a
   runtime artifact and can be deleted.
+
+## Shell ops lessons (satomi-pc)
+- `kill <pid>` here almost always HANGS the shell session even though it actually works. Never chain it inside long command lines or behind sleeps. Run it as a standalone call with an explicit small tool timeout (~8s), accept silent output loss, then verify separately via `ps -p <pid>`. Prefer killing plain process PIDs (never group leaders from setsid chains); never use pattern-based pkill/pgrep (self-match trap).
+- GUI test launches: wrap java in `timeout 60` where feasible, record `$!`, probe liveness by PID number only.
