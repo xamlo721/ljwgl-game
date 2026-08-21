@@ -70,3 +70,8 @@
 ## Shell ops lessons (satomi-pc)
 - `kill <pid>` here almost always HANGS the shell session even though it actually works. Never chain it inside long command lines or behind sleeps. Run it as a standalone call with an explicit small tool timeout (~8s), accept silent output loss, then verify separately via `ps -p <pid>`. Prefer killing plain process PIDs (never group leaders from setsid chains); never use pattern-based pkill/pgrep (self-match trap).
 - GUI test launches: wrap java in `timeout 60` where feasible, record `$!`, probe liveness by PID number only.
+
+## Build verification lesson (minecraft-client port tree)
+- Maven's incremental compiler can report **"Nothing to compile - all classes are up to date"** even right after sources were rewritten by scripts/python (mtime heuristics), silently leaving STALE `.class` files in `target/classes`. Symptom seen 2026-08-21: menu kept showing removed splash text on every relaunch although the source was clean; caught via `strings target/classes/<pkg>/<Class>.class | grep <removed-token>`.
+- Rule for this project pair: after any non-editor source edit (python/heredoc rewrites, decompiler restorations), either run `mvn -B clean install` or verify freshness before launching a test window with `strings`/`javap -c` on the affected class and compare against expected additions/removals. A green BUILD SUCCESS alone is NOT proof the file was recompiled.
+- Same trap applies symmetrically to the engine reactor builds when patching via scripts: confirm the changed symbol actually appears/disappears in the freshly built jar under `~/.m2/repository/com/xamlo/...` before concluding "the fix didn't work".
