@@ -8,6 +8,7 @@
     <modules>
         <module>engine</module>
         <module>engine-common</module>
+        <module>engine-ui</module>
         <module>engine-graphics</module>
         <module>engine-world</module>
         <module>game</module>
@@ -29,6 +30,11 @@
             <dependency>
                 <groupId>com.xamlo.engine</groupId>
                 <artifactId>engine-common</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.xamlo.engine</groupId>
+                <artifactId>engine-ui</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>
