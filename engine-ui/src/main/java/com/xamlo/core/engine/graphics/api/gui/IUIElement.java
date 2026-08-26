@@ -37,6 +37,12 @@ public interface IUIElement {
 	
 	// Добавляет в список дочерних виджетов
 	public void addChild(IUIElement child);
+
+	// Удаляет одного ребёнка из дерева элементов.
+	public void removeChild(IUIElement child);
+
+	// Снимает всех детей с элемента (для пересборки экранов).
+	public void clearChildren();
 	
     // Закрывает виджет и освобождает ресурсы, связанные с ним
 	public void free();

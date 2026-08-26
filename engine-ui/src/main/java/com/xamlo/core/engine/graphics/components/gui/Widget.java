@@ -201,6 +201,21 @@ public class Widget implements IWidget, IDropTarget, IDraggable, IBorderSupport,
 	public List<IUIElement> getChildElements() {
 		return this.childWidgets;
 	}
+	
+	@Override
+	public void removeChild(IUIElement child) {
+		if (this.childWidgets.remove(child)) {
+			child.setParent(null);
+		}
+	}
+
+	@Override
+	public void clearChildren() {
+		for (IUIElement c : new java.util.ArrayList<>(this.childWidgets)) {
+			c.setParent(null);
+		}
+		this.childWidgets.clear();
+	}
 
 	@Override
 	public boolean hasBackgroundImage() {
