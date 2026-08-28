@@ -14,8 +14,10 @@ import com.xamlo.core.engine.graphics.components.gui.EnumOrientation;
 public class Slider extends Widget implements ISlider, IDraggable {
 
     protected static final Color DEFAULT_FILL_COLOR = new Color(72, 140, 220);
-    private static final int KNOB_SIZE = 18;
-    private static final float TRACK_PAD = 6f;
+    /** Размер бегунка по умолчанию в пикселях. */
+    protected static final int DEFAULT_KNOB_SIZE = 18;
+    /** Внутренний отступ трека до края бегунка по умолчанию. */
+    protected static final float DEFAULT_TRACK_PAD = 6f;
 
     protected float value;
     protected float minValue;
@@ -24,6 +26,10 @@ public class Slider extends Widget implements ISlider, IDraggable {
     protected EnumOrientation orientation;
     protected NonInteractiveQuad knob;
     protected Color fillColor;
+    /** Размер бегунка в пикселях; настраивается через setKnobSize(). */
+    protected int knobSize = DEFAULT_KNOB_SIZE;
+    /** Внутренний отступ трека до края бегунка; настраивается через setTrackPad(). */
+    protected float trackPad = DEFAULT_TRACK_PAD;
     protected IDragListener activeDragListener;
     protected ISliderChangeListener changeListener;
 
@@ -128,11 +134,11 @@ public class Slider extends Widget implements ISlider, IDraggable {
         }
         boolean horizontal = isHorizontal();
         int length = horizontal ? getGeometry().getWidth() : getGeometry().getHeight();
-        if (length <= KNOB_SIZE + TRACK_PAD * 2f) {
+        if (length <= knobSize + trackPad * 2f) {
             return 0f;
         }
         float fraction = (value - minValue) / range;
-        float knobCenterLocal = TRACK_PAD + fraction * (length - TRACK_PAD * 2f - KNOB_SIZE) + KNOB_SIZE / 2f;
+        float knobCenterLocal = trackPad + fraction * (length - trackPad * 2f - knobSize) + knobSize / 2f;
         return Math.max(0f, Math.min(1f, knobCenterLocal / length));
     }
 
@@ -143,6 +149,35 @@ public class Slider extends Widget implements ISlider, IDraggable {
 
     public void setFillColor(Color color) {
         this.fillColor = color == null ? DEFAULT_FILL_COLOR : color;
+    }
+
+    /** Размер бегунка в пикселях; неположительное значение игнорируется, текущий сохраняется. */
+    public void setKnobSize(int size) {
+        if (size > 0 && size != this.knobSize) {
+            this.knobSize = size;
+            repositionKnob();
+        }
+    }
+
+    public int getKnobSize() {
+        return this.knobSize;
+    }
+
+    /** Внутренний отступ трека до края бегунка; отрицательный игнорируется, текущий сохраняется. */
+    public void setTrackPad(float pad) {
+        if (pad >= 0f && pad != this.trackPad) {
+            this.trackPad = pad;
+            repositionKnob();
+        }
+    }
+
+    public float getTrackPad() {
+        return this.trackPad;
+    }
+
+    /** Сами квад-бегунок: позволяет менять его цвет/прозрачность без рефлексии или подкласса. */
+    public NonInteractiveQuad getKnob() {
+        return this.knob;
     }
 
     private boolean isHorizontal() {
@@ -157,15 +192,15 @@ public class Slider extends Widget implements ISlider, IDraggable {
         int w = getGeometry().getWidth();
         int h = getGeometry().getHeight();
         if (isHorizontal()) {
-            int usable = Math.max(0, w - (int) (TRACK_PAD * 2f) - KNOB_SIZE);
-            int x = (int) Math.round(TRACK_PAD + fraction * usable);
-            int y = Math.max(0, (h - KNOB_SIZE) / 2);
-            knob.resize(new UIElementGeometry(x, y, KNOB_SIZE, KNOB_SIZE));
+            int usable = Math.max(0, w - (int) (trackPad * 2f) - knobSize);
+            int x = (int) Math.round(trackPad + fraction * usable);
+            int y = Math.max(0, (h - knobSize) / 2);
+            knob.resize(new UIElementGeometry(x, y, knobSize, knobSize));
         } else {
-            int usable = Math.max(0, h - (int) (TRACK_PAD * 2f) - KNOB_SIZE);
-            int y = (int) Math.round(TRACK_PAD + fraction * usable);
-            int x = Math.max(0, (w - KNOB_SIZE) / 2);
-            knob.resize(new UIElementGeometry(x, y, KNOB_SIZE, KNOB_SIZE));
+            int usable = Math.max(0, h - (int) (trackPad * 2f) - knobSize);
+            int y = (int) Math.round(trackPad + fraction * usable);
+            int x = Math.max(0, (w - knobSize) / 2);
+            knob.resize(new UIElementGeometry(x, y, knobSize, knobSize));
         }
     }
 

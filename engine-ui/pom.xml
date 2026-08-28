@@ -11,6 +11,10 @@
 		<version>0.0.1-SNAPSHOT</version>
 	</parent>
 
+    <properties>
+        <junit.jupiter.version>5.10.2</junit.jupiter.version>
+    </properties>
+
     <!-- Чистый UI/GUI слой: логика элементов, раскладки и API без OpenGL/LWJGL/AWT.
          Зависимость только на engine-common (события asmevents, joml, общие примитивы). -->
     <dependencies>
@@ -19,5 +23,21 @@
             <artifactId>engine-common</artifactId>
             <version>${project.version}</version>
         </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <version>${junit.jupiter.version}</version>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <version>3.2.5</version>
+            </plugin>
+        </plugins>
+    </build>
 </project>
