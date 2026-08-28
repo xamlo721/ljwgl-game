@@ -125,4 +125,102 @@ public class SliderKnobStylingTest {
         assertEquals(1, events.get(), "повторный set того же значения и смена границ события не дают");
     }
 
+    @Test
+    public void nonSquareKnobOnHorizontalTrackPositionsExactly() {
+        Slider slider = new Slider(EnumOrientation.HORIZONTAL);
+        slider.resize(new UIElementGeometry(0, 0, 200, 40));
+        slider.setKnobSize(8, 28); // Узкая вертикальная «бар-ручка» на горизонтальном треке
+        assertEquals(8, slider.getKnobWidth());
+        assertEquals(28, slider.getKnobHeight());
+        assertEquals(-1, slider.getKnobSize(), "у неквадратного бегунка общего размера нет");
+
+        slider.setValue(50f); // min=0, max=100 → fraction ровно 0.5; usable = 200 - 12 - 8 = 180 (вычитается только ширина)
+        UIElementGeometry geo = slider.knob.getGeometry();
+        assertEquals(6 + Math.round(0.5f * 180), geo.getXCoord(), "x считается из usable без учёта высоты бегунка");
+        assertEquals((40 - 28) / 2, geo.getYCoord(), "центрирование по высоте использует высоту бегунка");
+        assertEquals(8, geo.getWidth());
+        assertEquals(28, geo.getHeight());
+        assertTrue(geo.getXCoord() >= 6 && geo.getXCoord() + 8 <= 200 - 6,
+                "бегунок целиком находится в рабочей зоне трека");
+        assertEquals(0.5f, slider.getFillFraction(), EPS, "fill учитывает размер вдоль оси движения");
+    }
+
+    @Test
+    public void partiallyInvalidArgsApplyPerComponent() {
+        Slider slider = new Slider(EnumOrientation.HORIZONTAL);
+        slider.resize(new UIElementGeometry(0, 0, 200, 40));
+
+        // Отрицательная ширина игнорируется отдельно и сразу применяется высота.
+        slider.setKnobSize(-5, 20);
+        assertEquals(18, slider.getKnobWidth(), "отрицательная ширина оставляет текущую ширину");
+        assertEquals(20, slider.getKnobHeight());
+        UIElementGeometry geo = slider.knob.getGeometry();
+        assertEquals(6, geo.getXCoord(), "value 0 → x равен trackPad");
+        assertEquals((40 - 20) / 2, geo.getYCoord());
+        assertEquals(18, geo.getWidth());
+        assertEquals(20, geo.getHeight());
+
+        // Симметрично: корректная ширина при некорректной высоте меняет только ширину.
+        slider.setKnobSize(26, -7);
+        assertEquals(26, slider.getKnobWidth());
+        assertEquals(20, slider.getKnobHeight());
+        assertEquals(26, slider.knob.getGeometry().getWidth());
+        assertEquals(20, slider.knob.getGeometry().getHeight());
+
+        // Обе составляющие невалидны — геометрия бегунка вообще не пересчитывается.
+        UIElementGeometry before = slider.knob.getGeometry();
+        slider.setKnobSize(-1, -2);
+        UIElementGeometry after = slider.knob.getGeometry();
+        assertEquals(before.getXCoord(), after.getXCoord());
+        assertEquals(before.getYCoord(), after.getYCoord());
+        assertEquals(before.getWidth(), after.getWidth());
+        assertEquals(before.getHeight(), after.getHeight());
+
+        // Одноаргументный сеттер возвращает квадратную форму; общий размер снова осмыслен.
+        slider.setKnobSize(24);
+        assertEquals(24, slider.getKnobWidth());
+        assertEquals(24, slider.getKnobHeight());
+        assertEquals(24, slider.getKnobSize());
+    }
+
+    @Test
+    public void nonSquareKnobVerticalOrientationIsSymmetric() {
+        Slider slider = new Slider(EnumOrientation.VERTICAL);
+        slider.resize(new UIElementGeometry(0, 0, 40, 200)); // Высокий вертикальный трек
+        slider.setKnobSize(28, 8); // Широкая плоская «бар-ручка», движется вдоль Y
+
+        slider.setValue(50f); // fraction ровно 0.5; usableY = 200 - 12 - 8 = 180 (вычитается только высота)
+        UIElementGeometry geo = slider.knob.getGeometry();
+        assertEquals((40 - 28) / 2, geo.getXCoord(), "центрирование по ширине использует ширину бегунка");
+        assertEquals(6 + Math.round(0.5f * 180), geo.getYCoord(), "y считается из usable без учёта ширины бегунка");
+        assertEquals(28, geo.getWidth());
+        assertEquals(8, geo.getHeight());
+        assertTrue(geo.getYCoord() >= 6 && geo.getYCoord() + 8 <= 200 - 6,
+                "бегунок целиком находится в рабочей зоне трека");
+        assertEquals(0.5f, slider.getFillFraction(), EPS, "fill учитывает высоту вдоль оси движения");
+
+        // Смена ориентации переиспользует те же размеры; трек уже бегунка — usable зажимается до нуля.
+        slider.resize(new UIElementGeometry(0, 0, 30, 200));
+        slider.setOrientation(EnumOrientation.HORIZONTAL);
+        geo = slider.knob.getGeometry();
+        assertEquals(6, geo.getXCoord(), "usableX упирается в ноль → x равен trackPad");
+        assertEquals((200 - 8) / 2, geo.getYCoord());
+        assertEquals(28, geo.getWidth());
+    }
+
+    @Test
+    public void untouchedSliderStaysSquareDefault() {
+        Slider slider = new Slider(); // Никаких вызовов стилей вообще не было
+        slider.resize(new UIElementGeometry(0, 0, 201, 41)); // Нечёткая геометрия для точных целочисленных проверок
+        slider.setMaxValue(100f); // Те же границы по умолчанию; сам resize детей не перекладывает — нужен любой сеттер
+        assertEquals(18, slider.getKnobSize(), "по умолчанию общий размер осмыслен и прежний");
+        assertEquals(slider.getKnobWidth(), slider.getKnobHeight());
+
+        UIElementGeometry geo = slider.knob.getGeometry();
+        assertEquals(6, geo.getXCoord(), "value 0 → бегунок на trackPad");
+        assertEquals((41 - 18) / 2, geo.getYCoord());
+        assertEquals(18, geo.getWidth(), "по умолчанию квадратный 18x18, как до расширения API");
+        assertEquals(18, geo.getHeight());
+    }
+
 }
