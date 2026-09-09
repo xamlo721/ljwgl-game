@@ -75,3 +75,28 @@
 - Maven's incremental compiler can report **"Nothing to compile - all classes are up to date"** even right after sources were rewritten by scripts/python (mtime heuristics), silently leaving STALE `.class` files in `target/classes`. Symptom seen 2026-08-21: menu kept showing removed splash text on every relaunch although the source was clean; caught via `strings target/classes/<pkg>/<Class>.class | grep <removed-token>`.
 - Rule for this project pair: after any non-editor source edit (python/heredoc rewrites, decompiler restorations), either run `mvn -B clean install` or verify freshness before launching a test window with `strings`/`javap -c` on the affected class and compare against expected additions/removals. A green BUILD SUCCESS alone is NOT proof the file was recompiled.
 - Same trap applies symmetrically to the engine reactor builds when patching via scripts: confirm the changed symbol actually appears/disappears in the freshly built jar under `~/.m2/repository/com/xamlo/...` before concluding "the fix didn't work".
+
+## MC-client is multiplayer-only (owner decision, 2026-09-08)
+- The ported client is ONLY a server client (real server at `127.0.0.1:3333`). Singleplayer
+  (integrated server) was deliberately removed as a goal — DO NOT restore it.
+- Consequence: the network goal is vanilla multiplayer chain
+  `GuiMainMenu → GuiMultiplayer → GuiConnecting → NetworkManager.provideLanClient → TCP`, and
+  `Minecraft.launchIntegratedServer` is NEVER part of it (it is only used by singleplayer/demo
+  paths: GuiMainMenu Demo button, GuiCreateWorld, GuiOldSaveLoadConfirm, FMLClientHandler
+  `tryLoadExistingWorld`).
+- Verified 2026-09-08: `GuiConnecting` EXISTS and is complete (171 lines) at
+  `net.minecraft.client.multiplayer.GuiConnecting` (previous belief that it is missing was a
+  wrong-package grep: it lives in `client.multiplayer`, not `client.gui`). It already opens the
+  real TCP socket via `NetworkManager.provideLanClient(InetAddress.getByName, port)` + C00Handshake
+  + C00PacketLoginStart. Only blocking compile error in this chain is `GuiMultiplayer.java:17`
+  (`org.lwjgl.input` import — GL backlog queue, not network).
+- The goal of the connection is NOT "menu-only rendering": getting server data and DRAWING THE
+  SERVER WORLD through the M1 world layer (`ChunkData`/`QuadMesher`/`McWorldDriver` +
+  opaque-world pass) is an explicit part of the plan, not a deferral. The main menu stays only
+  as the regression baseline.
+
+## M1 world-render pass plan (status 2026-09-06)
+- Incident: agent commit `b000f14` wrapped BOTH scene loops in depth LESS and restored state only after the GUI loop → main menu went blank even with zero chunks registered (depth func leaked across passes through the shared GL context; steady-state comes from one-shot `DefaultSceneRenderer.init()`: blend SRC_ALPHA/ONE_MINUS_SRC_ALPHA + DEPTH_TEST enabled + func ALWAYS at :51–52). Proven by A/B launches (era jars = menu visible / HEAD jars = blank), fixed in engine-graphics `8e234e3`.
+- Current doctrine: frame = explicit pass plan. Passes declare their own GPU state preconditions and must restore exactly what they changed. Today's two passes: `opaque-world {LESS, mask(true)}` drawn as a narrow section between the untouched object/GUI loops (with per-chunk skip so non-chunk objects keep era behavior bit-for-bit when no chunks exist), then exact `ALWAYS/mask(true)` restore BEFORE any GUI draw. Verified visually on old-menu build against fresh m2 jars ("GUI работает как и раньше").
+- Engine module tests green post-change: engine-graphics 296/0, common 9/9 (`mvn -B clean install`).
+- **TODO (deferred until multiplayer connection exists):** visual acceptance of the pass-plan against REAL chunk data behind the UI — currently impossible because open GUI screens block server join/render by design. Also deferred there: frustum culling for chunks (needs full MVP from IScene; only getProjectionMatrix exposed today) and face classification tags (opaque/cutout/transparent + material-id at bake time) ahead of texture-atlas milestone.
