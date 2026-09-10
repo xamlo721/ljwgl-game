@@ -10,7 +10,7 @@
 ## Environment fix (2026-08-15, after Windows 10 → Ubuntu 26.04 migration)
 
 ### JDK
-- The project requires **Java 19** (`maven.compiler.source/target=19` in the root `pom.xml`).
+- Toolchain SDK stays Temurin 19 (sdkman default), but **bytecode target was lowered to release 17 on 2026-09-10**: the ported MC client's embedded FML launch transformers ship ASM that cannot read class files newer than major v61, so all engine modules now compile with `<maven.compiler.release>17</maven.compiler.release>` while still building under JDK 19.
 - The system default `java` on Ubuntu was OpenJDK **8**, which broke Maven/Eclipse with
   `Fatal error compiling: invalid target release: 19`.
 - Fixed by setting sdkman default: `sdk default java temurin-19`
