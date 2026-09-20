@@ -39,6 +39,9 @@ import com.xamlo.engine.api.resources.IResourceLoader;
 import net.lenni0451.asmevents.EventManager;
 import net.lenni0451.asmevents.event.EventTarget;
 import com.xamlo.engine.device.events.WindowResizeEvent;
+import com.xamlo.engine.device.events.MouseButtonPressEvent;
+import com.xamlo.engine.device.events.MouseClickEvent;
+import com.xamlo.engine.device.events.KeyboardClickEvent;
 
 public class GUIMainMenu extends AbstractScene {
 
@@ -162,6 +165,15 @@ public class GUIMainMenu extends AbstractScene {
 		infoPanel.addLine("Scroll areas with clipped rendering");
 		infoPanel.addLine("Drag & drop between any targets");
 		infoPanel.addLine("Hover tooltips on the buttons above");
+
+		final Label inputState = new Label("input: waiting for first event");
+		menuColumn.addChild(inputState);
+		inputState.setBackgroundColor(new Color(0, 0, 8, 96));
+		inputState.setAlignment(EnumAlignment.LEFT);
+		inputState.setPadding(8);
+		inputState.setFont(new ApplicationFont("Default", 13, false, false));
+		inputState.resize(new UIElementGeometry(20, 724, 300, 64));
+		EventManager.register(new InputProbe(inputState));
 
 //Демо drag-and-drop: кнопку singleplayer можно перетаскивать мышью.
 		//Любой виджет (включая панель menuBg и колонку) принимает дроп — во время
@@ -505,6 +517,42 @@ final CheckBox cbPwdMask = new CheckBox("Password mask for name field");
 		public void onWindowResize(WindowResizeEvent event) {
 			this.count++;
 			this.target.setText(String.format("event #%d — window %dx%d", this.count, event.getWidth(), event.getHeight()));
+		}
+	}
+
+	/** Временный зонд ввода: пишет в метку каждое событие мыши/клавиатуры и дублирует его на stderr,
+	 * чтобы доставку можно было проверить с обеих сторон окна. */
+	public static final class InputProbe {
+
+		private final Label target;
+		private int events = 0;
+
+		InputProbe(final Label label) {
+			this.target = label;
+		}
+
+		@EventTarget(noParamEvents = MouseButtonPressEvent.class)
+		public void onPress(MouseButtonPressEvent e) {
+			this.events++;
+			String msg = String.format("[%d] press (%.0f, %.0f) btn=%s", this.events, e.getxPos(), e.getyPos(), e.getButton());
+			System.err.println("[demo-input] " + msg);
+			if (this.target != null) this.target.setText(msg);
+		}
+
+		@EventTarget(noParamEvents = MouseClickEvent.class)
+		public void onClick(MouseClickEvent e) {
+			this.events++;
+			String msg = String.format("[%d] click (%.0f, %.0f) btn=%s", this.events, e.getxPos(), e.getyPos(), e.getButton());
+			System.err.println("[demo-input] " + msg);
+			if (this.target != null) this.target.setText(msg);
+		}
+
+		@EventTarget(noParamEvents = KeyboardClickEvent.class)
+		public void onKey(KeyboardClickEvent e) {
+			this.events++;
+			String msg = String.format("[%d] key %s", this.events, e.getButton().name());
+			System.err.println("[demo-input] " + msg);
+			if (this.target != null) this.target.setText(msg);
 		}
 	}
 
