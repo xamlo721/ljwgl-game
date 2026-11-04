@@ -13,7 +13,12 @@ public class UnicodeGlyphFont implements IFontResource<String> {
     private final Font font;
     private final boolean antiAlias;
     private final Map<Integer, GlyphPage> GLYPH_REGISTRY = new HashMap<>();
-    private static final int IMG_SIZE = 512;
+    /**
+     * Side of one glyph page in pixels. It must grow with the font size: the generator packs all 256 code units of a page
+     * into one square image, so a fixed 512px page overflows for large fonts and silently produces glyphs whose atlas
+     * coordinates point outside the texture (the "garbage text" symptom). Sized per font instance instead.
+     */
+    private final int IMG_SIZE;
     private final int MARGIN;
     private final int spacing;
     private String identifier;
@@ -93,6 +98,12 @@ public class UnicodeGlyphFont implements IFontResource<String> {
         this.spacing = spacing;
         this.MARGIN = (int) (font.getSize() / 5f);
         this.identifier = identifier;
+        int cell = font.getSize() + this.MARGIN + Math.max(0, spacing);
+        int side = 512;
+        while (side < 16 * cell) { // 16x16 cells = the 256 code units packed by one page
+            side <<= 1;
+        }
+        this.IMG_SIZE = side;
 
         for (int id : initialCache) {
         	GlyphPage glyph = makeGlyph(id);
