@@ -1,5 +1,7 @@
 package com.xamlo.core.engine.graphics.components.gui;
 
+import com.xamlo.core.engine.graphics.api.gui.IActivatable;
+import com.xamlo.core.engine.graphics.api.gui.IColor;
 import com.xamlo.core.engine.graphics.api.gui.IDragListener;
 import com.xamlo.core.engine.graphics.api.gui.IDraggable;
 import com.xamlo.core.engine.graphics.api.gui.IDropTarget;
@@ -11,9 +13,11 @@ import com.xamlo.core.engine.graphics.components.gui.EnumOrientation;
  * Слайдер: трек с заполнением до бегунка + перетаскивание мышью. Встроенный drag-слушатель
  * переводит позицию курсора в значение со шагом; его не следует заменять через setDragListener().
  */
-public class Slider extends Widget implements ISlider, IDraggable {
+public class Slider extends Widget implements ISlider, IDraggable, IActivatable {
 
     protected static final Color DEFAULT_FILL_COLOR = new Color(72, 140, 220);
+    protected static final Color DEFAULT_DISABLED_FILL_COLOR = new Color(112, 112, 120);
+    protected static final Color DEFAULT_DISABLED_TRACK_COLOR = new Color(28, 28, 34, 220);
     /** Размер бегунка по умолчанию в пикселях. */
     protected static final int DEFAULT_KNOB_SIZE = 18;
     /** Внутренний отступ трека до края бегунка по умолчанию. */
@@ -26,6 +30,8 @@ public class Slider extends Widget implements ISlider, IDraggable {
     protected EnumOrientation orientation;
     protected NonInteractiveQuad knob;
     protected Color fillColor;
+    protected Color enabledKnobColor;
+    protected Color disabledColor;
     /** Размеры бегунка по каждой оси в пикселях; настраиваются через setKnobSize(). */
     protected int knobWidth = DEFAULT_KNOB_SIZE;
     protected int knobHeight = DEFAULT_KNOB_SIZE;
@@ -49,7 +55,8 @@ public class Slider extends Widget implements ISlider, IDraggable {
         this.backgroundColor = new Color(38, 38, 46, 220);
 
         this.knob = new NonInteractiveQuad();
-        this.knob.setBackgroundColor(new Color(235, 235, 235, 230));
+        this.enabledKnobColor = new Color(235, 235, 235, 230);
+        this.knob.setBackgroundColor(this.enabledKnobColor);
         addChild(this.knob);
 
         this.activeDragListener = new IDragHandler();
@@ -147,11 +154,62 @@ public class Slider extends Widget implements ISlider, IDraggable {
 
     @Override
     public Color getFillColor() {
-        return fillColor;
+        return isEnabled() ? fillColor : effectiveDisabledColor();
+    }
+
+    @Override
+    public IColor getBackgroundColor() {
+        return isEnabled() ? super.getBackgroundColor() : DEFAULT_DISABLED_TRACK_COLOR;
     }
 
     public void setFillColor(Color color) {
         this.fillColor = color == null ? DEFAULT_FILL_COLOR : color;
+    }
+
+    @Override
+    public void setEnabled(boolean enabled) {
+        if (this.isEnable == enabled) {
+            return;
+        }
+        this.isEnable = enabled;
+        if (enabled) {
+            this.knob.setBackgroundColor(this.enabledKnobColor);
+        } else {
+            IColor currentKnobColor = this.knob.getBackgroundColor();
+            if (currentKnobColor instanceof Color color) {
+                this.enabledKnobColor = color;
+            }
+            this.knob.setBackgroundColor(effectiveDisabledColor());
+        }
+    }
+
+    @Override
+    public boolean isEnabled() {
+        return this.isEnable;
+    }
+
+    @Override
+    public void setDisabledColor(IColor color) {
+        this.disabledColor = toColor(color);
+        if (!isEnabled()) {
+            this.knob.setBackgroundColor(effectiveDisabledColor());
+        }
+    }
+
+    @Override
+    public IColor getDisabledColor() {
+        return this.disabledColor;
+    }
+
+    private Color effectiveDisabledColor() {
+        return this.disabledColor == null ? DEFAULT_DISABLED_FILL_COLOR : this.disabledColor;
+    }
+
+    private static Color toColor(IColor color) {
+        if (color == null || color instanceof Color) {
+            return (Color) color;
+        }
+        return new Color(color.getRed(), color.getGreen(), color.getBlue(), color.getAlpha());
     }
 
     /** Квадратный размер бегунка в пикселях; неположительное значение игнорируется, текущий сохраняется. */
@@ -299,6 +357,9 @@ public class Slider extends Widget implements ISlider, IDraggable {
 
         @Override
         public void onDrag(IDraggable element, float xCoord, float yCoord, float deltaX, float deltaY) {
+            if (!isEnabled()) {
+                return;
+            }
             boolean horizontal = isHorizontal();
             float coord = horizontal ? xCoord : yCoord;
             setValue(positionToValue(coord));
