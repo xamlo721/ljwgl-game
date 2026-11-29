@@ -261,7 +261,7 @@ Material volume увеличивает память и требует согла
 5. **E6.6 — arbitrary closed triangle mesh → SDF brick + convex collision proxy.** Зависит от E6.2/E6.3. Реализовать вокселизацию замкнутого меша, знаковое расстояние, выпуклые прокси.
 6. **E6.7 — material-volume damage + static ↔ dynamic detach/attach.** Зависит от E6.2/E6.3/E6.6. Реализовать объём материала, массу/инерцию, откол/пристыковку, дельты и тест сохранения материала.
 7. **E6.8 — large-body local frames + physics LOD + CCD/broadphase.** Зависит от E6.1/E6.7. Реализовать локальные кадры больших тел, физический LOD, continuous collision detection (CCD, непрерывное обнаружение столкновений) и broadphase.
-8. **E6.9 — material-space UV: triplanar, texture arrays, decals, cross-section.** Зависит от E6.2/E6.3. Реализовать шейдерные и мешевые hooks; UV из DC не восстанавливать.
+8. **E6.9 — material-space UV: triplanar, texture arrays, decals, cross-section.** Зависит от E6.2/E6.3. Реализовать шейдерные и мешевые hooks; UV из DC не восстанавливать. Реализовано в `docs/E6.9_MATERIAL_SPACE_UV.md`.
 9. **E6.10 — hydrology/liquid framework + breakable volumes + solid coupling.** Зависит от E6.2/E6.3 (базовый extractor/материалы). Реализовать решатель графа, перетоки, пробой, связку со статикой.
 10. **E6.11 — gas volume framework + species/buoyancy + volumetric render hook.** Зависит от E6.10 и от material-space рендера. Реализовать плотности, плавучесть, hook объёмного рендера.
 11. **E6.12 — flora soft-body clusters + collision proxies + breakage.** Зависит от E6.7/E6.8. Реализовать мягкие кластеры, прокси, разрыв связей.
@@ -285,4 +285,4 @@ Material volume увеличивает память и требует согла
 
 Реализовано: ADR, `FrameGraph`/`Frame`/`FrameTransform`/`FramePose`/`KinematicState`, SOI с гистерезисом, rebase/reparent, публичные контракты `SolidField`, `MaterialField`, `MaterialRegistry`, `SurfaceMesh`, `ChunkKey`, `LodPolicy`, `StaticBody`, `DynamicBody`, `FluidVolume`, `GasVolume`, `Compartment`, `HydrologyGraph`, `FoliageCluster`, а также headless-тесты frame math и базовых DTO.
 
-Не реализовано и намеренно вынесено: sparse SDF bricks, QEF DC, cube-sphere LOD, HLOD/occluders, вокселизация, damage/detach, физический LOD/CCD, material-space шейдеры, решатели жидкости/газа, soft-body флора, серверные DTO и CI-сценарий. Эти части должны появиться в E6.2…E6.14 без изменения смысла контрактов E6.1; если контракт придётся менять, изменение оформляется отдельным ADR и увеличивает `WorldFormat.VERSION`.
+Не реализовано и намеренно вынесено: sparse SDF bricks, QEF DC, cube-sphere LOD, HLOD/occluders, вокселизация, damage/detach, физический LOD/CCD, решатели жидкости/газа, soft-body флора, серверные DTO и CI-сценарий. Material-space шейдеры E6.9 реализованы в `docs/E6.9_MATERIAL_SPACE_UV.md`. Эти части должны появиться в E6.2…E6.14 без изменения смысла контрактов E6.1; если контракт придётся менять, изменение оформляется отдельным ADR и увеличивает `WorldFormat.VERSION`.
