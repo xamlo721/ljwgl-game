@@ -239,6 +239,7 @@ Material volume увеличивает память и требует согла
 - `com.xamlo.engine.world.planet` — планетарные чанки E6.4: `CubeSphere`, `PlanetChunkLayout`, `PlanetChunkNeighbors`, `PlanetLodPolicy`, `PlanetLodBalancer`, `PlanetView`, `PlanetChunkSelector`, `PlanetChunkMesher`, `PlanetChunkCache`, `PlanetChunkManager`.
 - `com.xamlo.engine.world.body` — динамика: `DynamicBody`, `CollisionProxy` (`Sphere`, `Box`, `Capsule`, `ConvexHull`).
 - `com.xamlo.engine.world.fluid` — жидкости и газы: `FluidVolume`, `FluidKind`, `Compartment`, `HydrologyGraph`, `HydrologyEdge`, `GasVolume`, `GasSpecies`.
+- `com.xamlo.engine.world.gas` — газовый домен E6.11: `GasSpeciesCatalog`, `GasMixture`, `GasOptics`, `SparseGasVolume`, `GasSolver`, `GasSource`/`GasSink`, `GasToxicity`, `GasDrag`, `GasLodPolicy`/`GasVolumeStreamingCache`, `GasVolumeCodec`/`GasDelta`, `GasRenderFrame`.
 - `com.xamlo.engine.world.flora` — флора: `FoliageCluster`.
 
 ### 13.2. Соседние модули
@@ -263,7 +264,7 @@ Material volume увеличивает память и требует согла
 7. **E6.8 — large-body local frames + physics LOD + CCD/broadphase.** Зависит от E6.1/E6.7. Реализовать локальные кадры больших тел, физический LOD, continuous collision detection (CCD, непрерывное обнаружение столкновений) и broadphase.
 8. **E6.9 — material-space UV: triplanar, texture arrays, decals, cross-section.** Зависит от E6.2/E6.3. Реализовать шейдерные и мешевые hooks; UV из DC не восстанавливать. Реализовано в `docs/E6.9_MATERIAL_SPACE_UV.md`.
 9. **E6.10 — hydrology/liquid framework + breakable volumes + solid coupling.** Зависит от E6.2/E6.3 (базовый extractor/материалы). Реализовать решатель графа, перетоки, пробой, связку со статикой.
-10. **E6.11 — gas volume framework + species/buoyancy + volumetric render hook.** Зависит от E6.10 и от material-space рендера. Реализовать плотности, плавучесть, hook объёмного рендера.
+10. **E6.11 — gas volume framework + species/buoyancy + volumetric render hook.** Зависит от E6.10 и от material-space рендера. Реализовать плотности, плавучесть, hook объёмного рендера. Реализовано в `docs/E6.11_GAS_VOLUMES.md`.
 11. **E6.12 — flora soft-body clusters + collision proxies + breakage.** Зависит от E6.7/E6.8. Реализовать мягкие кластеры, прокси, разрыв связей.
 12. **E6.13 — server/persistence/network contract for edits, detach, fluid, gas.** Контракт можно начинать после E6.1, реализацию — после E6.7/E6.10/E6.11. Реализовать DTO, версии, журнал, снимки, идемпотентность.
 13. **E6.14 — engine integration benchmark + headless CI acceptance harness.** Зависит от появления минимального вертикального среза. Реализовать сценарий «планета + база + пещера + срез горы + озеро + газ + дерево», бенчмарки и CI.
@@ -285,4 +286,4 @@ Material volume увеличивает память и требует согла
 
 Реализовано: ADR, `FrameGraph`/`Frame`/`FrameTransform`/`FramePose`/`KinematicState`, SOI с гистерезисом, rebase/reparent, публичные контракты `SolidField`, `MaterialField`, `MaterialRegistry`, `SurfaceMesh`, `ChunkKey`, `LodPolicy`, `StaticBody`, `DynamicBody`, `FluidVolume`, `GasVolume`, `Compartment`, `HydrologyGraph`, `FoliageCluster`, а также headless-тесты frame math и базовых DTO.
 
-Не реализовано и намеренно вынесено: sparse SDF bricks, QEF DC, cube-sphere LOD, HLOD/occluders, вокселизация, damage/detach, физический LOD/CCD, решатель газа, soft-body флора, серверные DTO и CI-сценарий. Material-space шейдеры E6.9 реализованы в `docs/E6.9_MATERIAL_SPACE_UV.md`; гидрология E6.10 (граф, объёмы, перетоки, пробой, 1D shallow water, локальный VOF, LOD, плавучесть и снимок/дельта) реализована в `docs/E6.10_HYDROLOGY.md`. Эти части должны появляться в E6.2…E6.14 без изменения смысла контрактов E6.1; если контракт придётся менять, изменение оформляется отдельным ADR и увеличивает `WorldFormat.VERSION`.
+Не реализовано и намеренно вынесено: sparse SDF bricks, QEF DC, cube-sphere LOD, HLOD/occluders, вокселизация, damage/detach, физический LOD/CCD, soft-body флора, серверные DTO и CI-сценарий. Material-space шейдеры E6.9 реализованы в `docs/E6.9_MATERIAL_SPACE_UV.md`; гидрология E6.10 (граф, объёмы, перетоки, пробой, 1D shallow water, локальный VOF, LOD, плавучесть и снимок/дельта) реализована в `docs/E6.10_HYDROLOGY.md`; газовый домен и объёмный hook E6.11 — в `docs/E6.11_GAS_VOLUMES.md`. Эти части должны появляться в E6.2…E6.14 без изменения смысла контрактов E6.1; если контракт придётся менять, изменение оформляется отдельным ADR и увеличивает `WorldFormat.VERSION`.
