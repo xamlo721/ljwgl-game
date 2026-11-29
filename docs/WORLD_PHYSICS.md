@@ -232,6 +232,7 @@ Material volume увеличивает память и требует согла
 - `com.xamlo.engine.world` — общие типы: `Bounds3d`, `BodyId`, `WorldDomain`, `WorldFormat`.
 - `com.xamlo.engine.world.frame` — frame math: `FrameGraph`, `Frame`, `FrameId`, `FrameKind`, `FramePrecision`, `FrameTransform`, `FramePose`, `SphereOfInfluence`, `KinematicState`.
 - `com.xamlo.engine.world.field` — статика: `SolidField`, `MaterialField`, `MaterialRegistry`, `MaterialDef`, `SurfaceMesh`, `ChunkKey`, `LodPolicy`, `StaticBody`.
+- `com.xamlo.engine.world.planet` — планетарные чанки E6.4: `CubeSphere`, `PlanetChunkLayout`, `PlanetChunkNeighbors`, `PlanetLodPolicy`, `PlanetLodBalancer`, `PlanetView`, `PlanetChunkSelector`, `PlanetChunkMesher`, `PlanetChunkCache`, `PlanetChunkManager`.
 - `com.xamlo.engine.world.body` — динамика: `DynamicBody`, `CollisionProxy` (`Sphere`, `Box`, `Capsule`, `ConvexHull`).
 - `com.xamlo.engine.world.fluid` — жидкости и газы: `FluidVolume`, `FluidKind`, `Compartment`, `HydrologyGraph`, `HydrologyEdge`, `GasVolume`, `GasSpecies`.
 - `com.xamlo.engine.world.flora` — флора: `FoliageCluster`.
