@@ -105,6 +105,10 @@ Cube-sphere упрощает LOD и соседство, но требует ак
 
 HLOD требует запекания и инвалидации, а окклюдеры — консервативной геометрии. Риск: «пере-окклюзия» (over-occlusion, скрытие лишнего) и popping (внезапное появление) на границах. Мера: консервативная геометрия, гистерезис видимости и тест «скрытая база не видна на низком LOD, но видна при входе в пещеру».
 
+### 6.4. Реализация E6.5
+
+Реализовано в `engine-world` (пакет `com.xamlo.engine.world.hlod`), Redmine #126. Подробности, API, тесты и benchmark: `docs/E6.5_STATIC_HLOD.md`. Кратко: `HlodGraph` запекает proxy terrain + поверхностных структур с сохранением material IDs, подземные структуры классифицируются и не попадают в визуальный proxy; `SolidFieldOccluder` проверяет видимость по исходному SDF, а не по LOD-мешу, поэтому пещера не «раскрывается» на грубом уровне. Переход detail↔proxy и выход из-под земли выполняются через crossfade-веса с dither; GL остаётся в `engine-graphics` (G27 LOD/HLOD-диапазоны, depth prepass).
+
 ## 7. FrameGraph: системы отсчёта, точность, SOI и rebase
 
 ### 7.1. Решение
@@ -253,7 +257,7 @@ Material volume увеличивает память и требует согла
 1. **E6.2 — sparse SDF bricks + material field + deterministic sampling.** Зависит от E6.1. Реализовать кирпич, sparse-хранение, сэмплирование, material field, хеш и первые тесты плотности/границ.
 2. **E6.3 — QEF Dual Contouring + material boundaries + sharp features.** Зависит от E6.2. Реализовать Hermite-сэмплы, QEF с регуляризацией, материальные границы, острые кромки, детерминированный порядок вершин.
 3. **E6.4 — cube-sphere planet chunks + LOD + seam-free transitions.** Зависит от E6.2/E6.3. Реализовать quadtree граней, `ChunkKey`, `LodPolicy`, transition cells, тест на отсутствие щелей между уровнями.
-4. **E6.5 — static HLOD + conservative cave/overhang occluders.** Зависит от E6.4. Реализовать запекание HLOD, консервативные окклюдеры, тест «скрытая база не видна на низком LOD».
+4. **E6.5 — static HLOD + conservative cave/overhang occluders.** Зависит от E6.4. Реализовать запекание HLOD, консервативные окклюдеры, тест «скрытая база не видна на низком LOD». Реализовано в `docs/E6.5_STATIC_HLOD.md`.
 5. **E6.6 — arbitrary closed triangle mesh → SDF brick + convex collision proxy.** Зависит от E6.2/E6.3. Реализовать вокселизацию замкнутого меша, знаковое расстояние, выпуклые прокси.
 6. **E6.7 — material-volume damage + static ↔ dynamic detach/attach.** Зависит от E6.2/E6.3/E6.6. Реализовать объём материала, массу/инерцию, откол/пристыковку, дельты и тест сохранения материала.
 7. **E6.8 — large-body local frames + physics LOD + CCD/broadphase.** Зависит от E6.1/E6.7. Реализовать локальные кадры больших тел, физический LOD, continuous collision detection (CCD, непрерывное обнаружение столкновений) и broadphase.
