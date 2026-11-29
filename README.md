@@ -20,6 +20,7 @@ Sapphire Engine — игровой движок общего назначени�
 - Правила работы в репозитории: [`AGENTS.md`](AGENTS.md)
 - Инструкция для ИИ-агентов: [`docs/ai-agents.md`](docs/ai-agents.md)
 - Дорожная карта: [`docs/ENGINE_ROADMAP.md`](docs/ENGINE_ROADMAP.md)
+- Приёмка E6.14 (headless integration + benchmark): [`docs/E6.14_INTEGRATION_ACCEPTANCE.md`](docs/E6.14_INTEGRATION_ACCEPTANCE.md)
 
 ## Структура репозитория
 
