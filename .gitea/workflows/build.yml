@@ -29,5 +29,10 @@ jobs:
       - name: Build
         run: mvn -B -DskipTests clean install
 
+      - name: Integration acceptance (E6.14)
+        run: >-
+          mvn -B -pl engine-world
+          -Dtest='IntegrationAcceptanceTest,IntegrationBenchmarkTest' test
+
       - name: Test
         run: mvn -B test
