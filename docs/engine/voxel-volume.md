@@ -228,9 +228,10 @@ mvn -B -pl engine-world \
 
 ## 7. Границы задачи и что осталось
 
-- E7.1a вводит только facade и три адаптера. Удаление или deprecation мёртвого
-  скелета (`World`, `Chunk`, `ChunkOctree`, `ScalableChunk`, `MeshBuffer`) —
-  отдельный тикет #271.
+- E7.1a ввёл facade и три адаптера. E7.1b (#271) удалил мёртвый скелет
+  (`World`, `Chunk`, `ChunkOctree`, `ScalableChunk`, `MeshBuffer`): production-ссылок
+  на эти классы не осталось, единственный публичный путь к объёму мира —
+  `VoxelVolume` и содержательные E6-контракты.
 - `VoxelVolume` пока read-only: запись/повреждение выполняются существующими
   `DamageableStaticBody`, `DamageEngine` и серверными операциями.
 - Критерий #20 (рабочий публичный контракт мира) покрывается по
