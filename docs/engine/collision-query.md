@@ -81,7 +81,7 @@ boolean intersectsSphere(Vector3dc worldCenter, double radius);
 
 | Операция | `distance` | Где `point` |
 |---|---|---|
-| `raycast` | путь вдоль луча до первой поверхности | точка контакта |
+| `raycast` | путь вдоль луча до первой поверхности (`0`, если начало внутри материала) | точка контакта (ближайшая поверхность при старте внутри) |
 | `sphereCast` | путь центра сферы до первого касания (`0`, если сфера уже пересекает материал) | ближайшая точка поверхности в момент касания |
 | `overlapSphere` | знаковое расстояние от центра запроса до поверхности; отрицательное внутри материала | ближайшая точка поверхности |
 
@@ -99,9 +99,14 @@ boolean intersectsSphere(Vector3dc worldCenter, double radius);
 Геометрия источника разбивается на широкофазные ячейки:
 
 - `VoxelVolume` — по `chunkKeys()`/`chunkBounds()`;
-- `BrickMapOctree` — по `brickKeys()`/`brickBounds()`; схлопнутая однородная
-  область без кирпичей представляется корневыми границами;
+- `BrickMapOctree` — по `brickKeys()`/`brickBounds()`;
 - меш, `SolidField` и аналитические примитивы — одной ячейкой `localBounds()`.
+
+Дополнительно **всегда** добавляется корневой/union AABB источника
+(`broadphaseBounds()`). Это принципиально для `BrickMapOctree` и воксельных
+томов: UNIFORM-узлы не имеют MIXED-кирпичей, поэтому без общего AABB они
+пропадали бы из broadphase, как только в томе появлялся хотя бы один
+MIXED-кирпич. Теперь UNIFORM- и MIXED-области видны одновременно.
 
 Каждая ячейка переводится в системный AABB (восемь углов через позу кадра) и
 кладётся в разреженную равномерную сетку с ячейкой `DEFAULT_CELL_SIZE_METERS`
@@ -168,9 +173,22 @@ sphere tracing по знаковому расстоянию. Нормаль бе
 совпадает с `raycast` по расстоянию и нормали, а при увеличении радиуса
 расстояние уменьшается ровно на радиус при лобовом касании. `overlapSphere`
 возвращает те же поверхности, что и `sphereCast` при `maxDistance == 0`.
+
+Если начало запроса уже находится внутри материала, обе операции сообщают
+попадание на расстоянии `0`, а `point`/`normal` берутся из ближайшей точки
+поверхности. Это единое правило для аналитических сфер и боксов, мешей и
+SDF/октодерева: `raycast` больше не уходит к выходной поверхности меша при
+старте внутри, а `sphereCast(radius = 0)` даёт тот же результат.
+
 Тесты `sphereCastMatchesRaycastAtZeroRadiusAndSubtractsRadius`,
-`overlapSphereDetectsOutsideContactAndInsideMaterial` и
-`meshRaycastAndSphereCastCarryTriangleMaterial` фиксируют это поведение.
+`overlapSphereDetectsOutsideContactAndInsideMaterial`,
+`sphereCastZeroRadiusMatchesRaycastInsideMaterial` и
+`sphereCastZeroRadiusMatchesRaycastInsideMesh` фиксируют это поведение.
+
+`CollisionHit` валидирует контракт расстояния: для `hit == true` расстояние
+обязано быть конечным (допускается отрицательное значение для `overlapSphere`
+внутри материала), для `hit == false` — строго `+Infinity`. `NaN` и любая
+другая бесконечность отвергаются.
 
 ## 7. Проверки и benchmark
 
@@ -180,20 +198,21 @@ sphere tracing по знаковому расстоянию. Нормаль бе
 mvn -B -pl engine-world test -Dtest='WorldCollisionQueryTest,WorldCollisionQueryBenchmarkTest'
 ```
 
-`WorldCollisionQueryTest` (11 тестов): аналитические сфера и бокс, hit/miss,
+`WorldCollisionQueryTest` (16 тестов): аналитические сфера и бокс, hit/miss,
 нормаль/материал/bodyId, `double`-origin на 10⁹ м, локальный кадр, меш,
 воксельный том, октодерево, единый сервис для планеты/станции/корабля,
-инвалидация broadphase.
+инвалидация broadphase, валидация `CollisionHit` и regression-тест смеси
+UNIFORM+MIXED для `raycast`, `sphereCast` и `overlapSphere`.
 
 Benchmark `WorldCollisionQueryBenchmarkTest` — кубическая решётка боксов,
 2 000 лучей на размер (с прогревом), размер ячейки 15 м:
 
 ```
 E7.4 collision query benchmark (chunks, avg_us, candidates, hits)
-  chunks=  64 avg=   6.54 us narrow=2.77 candidates=10.04 hits=2000
-  chunks= 512 avg=   4.43 us narrow=3.02 candidates=15.64 hits=1776
-  chunks=1728 avg=   4.43 us narrow=3.14 candidates=15.28 hits=1801
-  chunks=4096 avg=   5.36 us narrow=3.47 candidates=17.31 hits=2000
+  chunks=  64 avg=   6.10 us narrow=2.77 candidates=10.04 hits=2000
+  chunks= 512 avg=   4.26 us narrow=3.02 candidates=15.64 hits=1776
+  chunks=1728 avg=   4.21 us narrow=3.14 candidates=15.28 hits=1801
+  chunks=4096 avg=   4.55 us narrow=3.47 candidates=17.31 hits=2000
 ```
 
 При росте числа чанков с 64 до 4096 среднее время остаётся единицами
