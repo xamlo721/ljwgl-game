@@ -198,7 +198,7 @@ mvn -B -pl engine -Dtest=ChunkGpuUploaderBenchmarkTest test
 - `engine-world` — 491 тест, 0 failures.
 - `engine-graphics` — 547 тестов, 0 failures.
 - `engine` — 50 тестов, 0 failures.
-- Benchmark (indicative): p50 = 0.039 ms, p99 = 0.590 ms, max = 24.369 ms
+- Benchmark (indicative): p50 = 0.052 ms, p99 = 0.760 ms, max = 24.521 ms
   (первый кадр/JIT), 2400 upload за 300 кадров, 0 dropped, 56 superseded.
   p99 остаётся ниже 100 ms, ни один кадр не превышает 200 ms.
 
