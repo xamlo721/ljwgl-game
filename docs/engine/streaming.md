@@ -1,9 +1,10 @@
 # E7.7a/E7.7b: asynchronous streaming, priorities and cancellation
 
 - Статус: E7.7a (Redmine #276) реализован; E7.7b — отмена и устаревшая работа
-  (Redmine #277) реализован и находится на ревью; GPU upload — #278.
-- База: superproject `gl46` (`6cfdba9`), submodule `engine-world`
-  `ljwgl-migration` (`ee770a6`, merged E7.7b #49 и E7.14 #47).
+  (Redmine #277) реализован и находится на ревью; GPU upload E7.7c (#278)
+  реализован — см. `docs/engine/gpu-upload.md`.
+- База: superproject `gl46` (`ffa9772`, после #275), submodule `engine-world`
+  `0ceeb0c` (merged E7.7b #49, E7.14 #47 и #275).
 - Пакет: `com.xamlo.engine.world.streaming` в `engine-world`.
 - Ветки: `engine-world` — `agent/277-streaming-cancel`, superproject —
   `agent/277-streaming-cancel-super`.
@@ -289,8 +290,9 @@ mvn -B -pl engine-world -Dtest=WorldStreamingBenchmarkTest test
 - Отмена не прерывает уже выполняющийся `meshSource.mesh`: поток дорабатывает
   задание, а результат отбрасывается. Прерываемый/кооперативный мешинг требует
   отдельного контракта `MeshSource` и вне этой задачи.
-- Нет GPU upload и его бюджета: снимок содержит CPU-меши, загрузка на GPU —
-  #278.
+- GPU upload и его кадровый бюджет вынесены в E7.7c (#278): снимок содержит
+  CPU-меши, а `ChunkGpuUploader`/`GpuUploadQueue` загружают их приоритетно и
+  частями на рендер-потоке. См. `docs/engine/gpu-upload.md`.
 - При переполнении `maxOutstanding` по-прежнему отбрасываются новые запросы, а
   не вытесняются худшие pending: перестановка приоритетов касается только уже
   принятой работы. Вытеснение из очереди требует отдельного решения о
