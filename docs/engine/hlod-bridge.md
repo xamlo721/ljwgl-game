@@ -1,13 +1,14 @@
 # E7.9a: HLOD render bridge and dither crossfade
 
 - Статус: реализовано, Redmine #279 (эпик E7 #210, umbrella E7.9 #232).
-- База: superproject `gl46` (`0db14bf`), `engine` `9c041c9`,
-  `engine-world` `9eedd0d`, `engine-graphics` `575a8b7`.
+- База после #281: superproject `gl46` (`bbed603`), `engine` `b2bfdc6`,
+  `engine-world` `9eedd0d`, `engine-graphics` `00f0184`. Ветки #279 влиты
+  merge-коммитами поверх этих баз.
 - Ветки: `engine`, `engine-world`, `engine-graphics` — `agent/279-hlod-bridge`;
   superproject — `agent/279-hlod-bridge-super`.
 - Область: потребление `HlodFramePlan` рендером, dither-crossfade
   detail ↔ proxy, производный heightfield far-LOD, draw/tri отчёт.
-- Не входит: GPU MDI terrain batches (#280), VRAM eviction (#234),
+- Не входит: GPU MDI terrain batches (#280), VRAM eviction (#283),
   R3500 precision acceptance (#235).
 
 ## 1. Проблема
@@ -186,9 +187,9 @@ mvn -B -pl engine -Dtest='HlodRenderBridgeTest,ChunkGpuUploaderTest,HlodRenderBr
 
 | Модуль | Тестов | Падений |
 |---|---:|---:|
-| engine-graphics | 556 | 0 |
+| engine-graphics | 571 | 0 |
 | engine-world | 512 | 0 |
-| engine | 68 + benchmark | 0 |
+| engine | 79 + benchmark | 0 |
 
 Новые тесты:
 
