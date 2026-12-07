@@ -220,11 +220,12 @@ Pinning не заменяет бюджет: закреплённый ресур�
   stress/thrash с проверкой баланса байт.
 - `VramPinningTest` (`engine-graphics`) — 5 тестов: atlas/array переживают
   eviction, лимит pinned-байт, вложенные pin/unpin, release, неизвестный ключ.
-- `ChunkGpuUploaderTest` (`engine`) — 30 тестов, из них 8 новых: резерв до
+- `ChunkGpuUploaderTest` (`engine`) — 31 тест, из них 9 новых: резерв до
   `drain`, отмена/backpressure/замена поколения освобождают резерв, ошибка GL
   откатывает резерв, eviction дальнего чанка + reload по тому же hash,
-  pinning защищает от eviction и снимается.
-- `WorldStreamingVramSchedulerTest` (`engine`) — 2 теста: полный путь
+  pending-upload не вытесняется (budget 600, A/B/C, used 384), pinning
+  защищает от eviction и снимается.
+- `WorldStreamingVramSchedulerTest` (`engine`) — 3 теста: полный путь
   scheduler → рендер-кадр → upload/бюджет и `update` без кадра.
 
 Команды:
@@ -246,7 +247,7 @@ mvn -B -pl engine -Dtest='ChunkGpuUploaderTest,WorldStreamingVramSchedulerTest' 
 - `engine-ui` — 16 тестов, 0 failures.
 - `engine-world` — 512 тестов, 0 failures.
 - `engine-graphics` — 609 тестов, 0 failures.
-- `engine` — 96 тестов, 0 failures.
+- `engine` — 98 тестов, 0 failures.
 - `game` — тестов нет, сборка успешна.
 
 ## 10. Ограничения и follow-up

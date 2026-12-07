@@ -214,7 +214,7 @@ mvn -B -pl engine -Dtest=ChunkGpuUploaderBenchmarkTest test
 - `mvn -B clean install -DskipTests` — BUILD SUCCESS по всем модулям.
 - `engine-world` — 512 тестов, 0 failures.
 - `engine-graphics` — 609 тестов, 0 failures.
-- `engine` — 96 тестов, 0 failures.
+- `engine` — 98 тестов, 0 failures.
 - Benchmark (indicative): p50 = 0.038 ms, p99 = 0.602 ms, max = 27.770 ms
   (первый кадр/JIT), 2400 upload за 300 кадров, 0 dropped, 56 superseded.
   p99 остаётся ниже 100 ms, ни один кадр не превышает 200 ms.
