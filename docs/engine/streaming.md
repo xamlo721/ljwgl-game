@@ -1,12 +1,12 @@
-# E7.7a: asynchronous streaming scheduler and priorities
+# E7.7a/E7.7b: asynchronous streaming, priorities and cancellation
 
-- Статус: реализовано, Redmine #276 (umbrella E7.7 #230); отмена/устаревшие
-  поколения — #277, GPU upload — #278.
-- База: superproject `gl46` (`20a8c0d`), submodule `engine-world`
-  `ljwgl-migration`.
+- Статус: E7.7a (Redmine #276) реализован; E7.7b — отмена и устаревшая работа
+  (Redmine #277) реализован и находится на ревью; GPU upload — #278.
+- База: superproject `gl46` (`6cfdba9`), submodule `engine-world`
+  `ljwgl-migration` (`dd672524`).
 - Пакет: `com.xamlo.engine.world.streaming` в `engine-world`.
-- Ветки: `engine-world` — `agent/276-streaming-scheduler`, superproject —
-  `agent/276-streaming-scheduler-super`.
+- Ветки: `engine-world` — `agent/277-streaming-cancel`, superproject —
+  `agent/277-streaming-cancel-super`.
 - Дата: 2026-12-07.
 
 ## 1. Проблема
@@ -31,12 +31,15 @@ E7.7a вводит между выбором и мешингом асинхро�
   `engine` один-в-один переносится в `WorldRenderFrame` и
   `WorldRenderFramePublisher` из E7.3 (#226).
 - Детерминированный канонический порядок и повторяемый hash.
-- Headless-тесты с fake-worker, бюджетные проверки, повторный hash и benchmark
-  p99.
+- Поколения (generation/cancellation id) у каждого запроса; автоматическая
+  отмена работы по чанкам, выпавшим из вида, и при смене приоритетов.
+- Отбрасывание устаревших результатов worker-ов, отсутствие висячих ready-мешей
+  и утечек незавершённой работы при отмене.
+- Headless-тесты с fake-worker, бюджетные проверки, отмена, stale discard,
+  отсутствие висячих мешей, повторный hash и benchmark p99.
 
-Не входит: отмена заданий и отбрасывание устаревших поколений (#277), GPU
-upload и его бюджет (#278), изменения `generator`/OSF, правки `generator` или
-игрового слоя.
+Не входит: GPU upload и его бюджет (#278), HLOD (#232), изменения
+`generator`/OSF, правки игрового слоя.
 
 ## 3. Архитектура
 
@@ -51,8 +54,8 @@ beginFrame(view, revision, frameId, origin)
 tick()                                              ▼
   dispatch: ≤ maxDispatchesPerFrame          ready (ConcurrentSkipListMap)
   drain:    ≤ maxMeshesPerFrame         ◀──────────┘
-  cache.put(mesh)
-  sink.publish(WorldStreamingFrame)
+  cache.put(mesh)  ← только поколение, совпавшее с записью
+  sink.publish(WorldStreamingFrame(generation, ...))
         │
         ▼
 WorldRenderFramePublisher (engine, #226)
@@ -60,7 +63,8 @@ WorldRenderFramePublisher (engine, #226)
 
 Ключевое свойство: `beginFrame` и `tick` не вызывают `Future.get`, не берут
 блокирующие очереди и не строят меши сами. Всё ожидание worker-ов вынесено из
-логического потока.
+логического потока. `beginFrame` дополнительно отменяет работу по чанкам, которых
+нет в новом видимом наборе, и переставляет pending-запросы с новым поколением.
 
 ## 4. Публичный контракт
 
@@ -69,7 +73,7 @@ WorldRenderFramePublisher (engine, #226)
 | `WorldStreamingScheduler` | планировщик: очередь, приоритеты, worker-пул, бюджеты |
 | `WorldStreamingConfig` | лимиты outstanding/in-flight/на кадр и бюджет кэша |
 | `WorldStreamingPriority` | приоритет чанка и детерминированный компаратор |
-| `WorldStreamingFrame` | неизменяемый снимок готовых мешей в каноническом порядке |
+| `WorldStreamingFrame` | неизменяемый снимок мешей с поколением и каноническим hash |
 | `WorldStreamingSink` | приёмник снимков с контрактом backpressure |
 | `WorldStreamingScheduler.MeshSource` | шов для мешера/тестового источника |
 
@@ -110,6 +114,26 @@ int applied = scheduler.tick();
   публикуется `WorldStreamingFrame`.
 - `request(key, view)` позволяет вызывающей стороне добавить один конкретный
   чанк, если она владеет видимым набором сама.
+- `generation()` возвращает последний выданный cancellation id; он же попадает
+  в `WorldStreamingFrame.generation`.
+- `cancel(key)`, `cancelExcept(keys)` и `cancelAll()` отменяют незавершённую
+  работу. `cancelExcept` автоматически вызывается из `beginFrame` с новым
+  видимым набором.
+
+### 4.3. Отмена и поколения
+
+- Каждый запрос хранит `generation`; `beginFrame` выдаёт новое поколение кадра,
+  а pending-запросы при перестановке получают его же.
+- Результат worker-а принимается, только если запись всё ещё `IN_FLIGHT` и её
+  поколение совпадает с запросом. Иначе меш отбрасывается как stale и
+  учитывается в `stats().staleDiscarded()`.
+- После перехода в `READY` результат ещё раз сверяется с записью: если отмена
+  успела между переходом и публикацией, ready-меш удаляется и не остаётся
+  висячим.
+- `drain` применяет только `READY`-меши с актуальным поколением; устаревшие
+  записи удаляются, не расходуя бюджет `maxMeshesPerFrame`.
+- Кэш — LRU готовых мешей — отменой не очищается: отмена относится к
+  незавершённой работе, а не к уже опубликованной геометрии.
 
 ## 5. Приоритеты
 
@@ -143,13 +167,18 @@ int applied = scheduler.tick();
 - `maxOutstanding` — суммарный предел pending + in-flight + ready.
 
 Когда `maxOutstanding` достигнут, новые запросы отбрасываются и учитываются в
-`stats().dropped()`; вызывающий поток не блокируется. Если sink вернул `false`,
+`stats().dropped()`; вызывающий поток не блокируется. Отмены учитываются в
+`stats().cancelled()`, а поздние результаты worker-ов — в
+`stats().staleDiscarded()`. Если sink вернул `false`,
 это не ошибка, а коалесинг: счётчик `coalesced` показывает, что предыдущий
 снимок ещё не забрали, и новый заменил его в `WorldRenderFramePublisher`.
 
-Планировщик не удаляет из очереди чанки, которые перестали быть видимыми. Это
-сознательная граница с #277: там появятся generation id, отмена и отбрасывание
-stale-работы. В #276 очередь остаётся простой и предсказуемой.
+Смена видимого набора и приоритетов — это и есть отмена stale-работы из #277.
+Очередь полностью пересобирается в `beginFrame`: pending-запросы получают
+приоритет нового вида и новое поколение, а записи по выпавшим чанкам удаляются.
+Если `maxOutstanding` уже заполнен, новые чанки по-прежнему отбрасываются
+(`dropped`), а не вытесняют худшие pending-запросы; приоритетная перестановка
+касается только уже принятой работы.
 
 ## 7. Публикация через E7.3
 
@@ -176,7 +205,10 @@ WorldStreamingSink sink = streaming -> publisher.publish(new WorldRenderFrame(
 `WorldStreamingFrame` содержит меши в том же каноническом порядке без дублей,
 поэтому адаптер не пересортировывает список. `WorldRenderFrame` оборачивает
 списки в `List.copyOf`, а `WorldRenderFramePublisher` выполняет двойной буфер и
-коалесинг; планировщик лишь передаёт снимок.
+коалесинг; планировщик лишь передаёт снимок. `WorldStreamingFrame.generation`
+доступен вызывающей стороне для диагностики и отбрасывания устаревших снимков на
+своей стороне; в `WorldRenderFrame` он не переносится, потому что контракт E7.3
+его не содержит.
 
 ## 8. Детерминизм и hash
 
@@ -189,8 +221,10 @@ WorldStreamingSink sink = streaming -> publisher.publish(new WorldRenderFrame(
   дублей.
 - `contentHash()` и `WorldStreamingFrame.contentHash()` считаются FNV-1a по
   каноническому набору: ключ чанка, `contentHash` меша, число треугольников и
-  память. Хеш не зависит от порядка выполнения и одинаков для повторного
-  прогона.
+  память. Хеш не зависит от порядка выполнения, от отменённых поколений и
+  одинаков для повторного прогона.
+- `WorldStreamingFrame.generation` не входит в content hash: это метка
+  планировочного поколения, а не содержимого геометрии.
 
 ## 9. Потокобезопасность
 
@@ -200,6 +234,9 @@ WorldStreamingSink sink = streaming -> publisher.publish(new WorldRenderFrame(
   javadoc планировщика.
 - `states`, `ready` и `inFlight` — конкурентные структуры; очередь и кэш
   остаются однопоточными.
+- `cancel`, `cancelAll`, `cancelExcept`, `beginFrame`, `request`, `tick`
+  вызываются из одного логического потока; worker-ы только выполняют `mesh` и
+  завершают запись через `computeIfPresent`.
 - Записи `WorldStreamingFrame` и `PlanetChunkMesh` считаются неизменяемыми после
   публикации, как и в E7.3.
 
@@ -207,13 +244,20 @@ WorldStreamingSink sink = streaming -> publisher.publish(new WorldRenderFrame(
 
 Новые тесты в `engine-world`:
 
-- `WorldStreamingSchedulerTest` — 8 тестов: fake-worker без мешинга на
+- `WorldStreamingSchedulerTest` — 8 тестов #276: fake-worker без мешинга на
   вызывающем потоке, остановка на заблокированных worker-ах, порядок
   приоритетов, компаратор frustum/расстояние/ошибка, кадровые бюджеты
   dispatch/apply, backpressure без блокировки, коалесинг sink и повторный hash
   при прямом и обратном порядке завершения заданий.
-- `WorldStreamingBenchmarkTest` — p99 кадра вызывающего потока и p99 задания
-  меша при 300 кадрах, 4 workers и непрерывном движении камеры.
+- `WorldStreamingCancellationTest` — 4 теста #277: явная отмена in-flight
+  задания со stale discard, автоматическая отмена при смене камеры/LOD,
+  `cancelAll` для ready+pending без висячих мешей, сохранение
+  `maxOutstanding`/`maxInFlight` после отмены, повторяемый hash при прямом и
+  обратном порядке завершения старых worker-ов.
+- `WorldStreamingBenchmarkTest` — 2 теста: p99 кадра и задания меша при
+  непрерывном движении камеры (#276) и при быстрой смене дальности/стороны с
+  массовой отменой (#277); проверяется отсутствие outstanding/ready после
+  покоя.
 - `PlanetLodPolicyTest` — формула `projectedScreenErrorPixels` и крайние случаи.
 
 Команды:
@@ -223,27 +267,34 @@ export JAVA_HOME=~/.sdkman/candidates/java/temurin-19
 mvn -B clean install -DskipTests
 mvn -B -pl engine-world clean test
 mvn -B -pl engine-world -Dtest=WorldStreamingSchedulerTest test
+mvn -B -pl engine-world -Dtest=WorldStreamingCancellationTest test
 mvn -B -pl engine-world -Dtest=WorldStreamingBenchmarkTest test
 ```
 
 Результат прогона на satomi-pc:
 
 - `mvn -B clean install -DskipTests` — BUILD SUCCESS по всем модулям.
-- `mvn -B -pl engine-world clean test` — 445 тестов, 0 failures, 0 errors.
-- Benchmark (indicative): caller tick p50 = 0.302 ms, p99 = 1.830 ms,
-  max = 30.155 ms; mesh job p99 = 78.960 ms; 96 чанков, 96 заданий,
-  кэш 1.67 MiB, hash `b210a9142b14eb41`. p99 кадра остаётся ниже 200 ms, что
-  проверяется ассертом.
+- `mvn -B -pl engine-world clean test` — 470 тестов, 0 failures, 0 errors.
+- Benchmark #276 (indicative): caller tick p50 = 0.245 ms, p99 = 0.470 ms,
+  max = 0.921 ms; mesh job p99 = 4.391 ms; 96 чанков, 96 заданий,
+  кэш 1.67 MiB, hash `b210a9142b14eb41`.
+- Benchmark #277 (indicative): caller tick p50 = 0.320 ms, p99 = 1.511 ms,
+  max = 3.238 ms; 173 задания, mesh job p99 = 62.255 ms, `cancelled=380`,
+  `staleDiscarded=46`, кэш 2.09 MiB, hash `7bfd0d3639292c35`; после покоя
+  `outstanding=0`, `ready=0`. p99 кадра остаётся ниже 200 ms, что проверяется
+  ассертом.
 
 ## 11. Ограничения и follow-up
 
-- Нет отмены и отбрасывания устаревшей работы: чанк, выпавший из вида во время мешинга, всё
-  равно будет применён. Это #277.
+- Отмена не прерывает уже выполняющийся `meshSource.mesh`: поток дорабатывает
+  задание, а результат отбрасывается. Прерываемый/кооперативный мешинг требует
+  отдельного контракта `MeshSource` и вне этой задачи.
 - Нет GPU upload и его бюджета: снимок содержит CPU-меши, загрузка на GPU —
   #278.
-- Нет приоритетного вытеснения из очереди: при переполнении отбрасываются
-  новые запросы, а не самые плохие старые. Перестройка очереди по камере — часть
-  #277.
+- При переполнении `maxOutstanding` по-прежнему отбрасываются новые запросы, а
+  не вытесняются худшие pending: перестановка приоритетов касается только уже
+  принятой работы. Вытеснение из очереди требует отдельного решения о
+  справедливости и диагностике.
 - Если меш больше всего бюджета кэша, `PlanetChunkCache` его не хранит; такой
   чанк будет запрошен снова. Для практических бюджетов это не возникает, но
   диагностический счётчик стоит добавить вместе с #277.
