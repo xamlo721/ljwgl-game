@@ -2,8 +2,8 @@
 
 - Статус: реализовано, Redmine #237 (эпик E7 #210).
 - База: superproject `gl46` (`6cfdba9`), `engine-world` `ljwgl-migration`
-  (`dd67252`), `engine-graphics` `gl46` (`979e98d`), `engine` `main`
-  (`eb99edc`).
+  (`ee770a6`, merged E7.7b #49 и E7.14 #47), `engine-graphics` `gl46`
+  (`979e98d`), `engine` `main` (`eb99edc`).
 - Ветки: `agent/237-weather-grid` в `engine-world`;
   `agent/237-weather-grid-super` в superproject.
 - Дата: 2026-12-07.
