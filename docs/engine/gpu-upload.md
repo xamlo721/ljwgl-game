@@ -1,0 +1,215 @@
+# E7.7c: time-sliced GPU upload
+
+- Статус: реализовано, Redmine #278 (umbrella E7.7 #230).
+- База: superproject `gl46` (`9b4a841`), `engine-world` `ljwgl-migration`
+  (`4b4c560`, включает #276/#277), `engine-graphics` и `engine` — записанные
+  в `gl46` коммиты.
+- Ветки: `engine-graphics`, `engine`, superproject — `agent/278-gpu-upload`
+  / `agent/278-gpu-upload-super`.
+- Дата: 2026-12-07.
+
+## 1. Проблема
+
+`ChunkMeshElement.upload` загружает вершины и индексы одним залпом и не знает
+ни о бюджете кадра, ни о приоритетах. Стриминг E7.7a/b (#276/#277) уже отдаёт
+готовые CPU-меши через `WorldRenderFrame`, но первый же крупный снимок
+превращался в серию `glBufferData`/`glBufferSubData` на рендер-потоке. На
+большом виде это давало пики кадра и непредсказуемый upload, хотя меши уже
+отсортированы и готовы.
+
+#278 вводит между снимком мира и `ChunkMeshElement` приоритетную очередь с
+кадровым бюджетом. Загрузка выполняется только на рендер-потоке, остаток
+переносится на следующие кадры, а логический поток не трогает GL.
+
+## 2. Границы задачи
+
+Входит:
+
+- бюджет upload на кадр по числу заданий и по байтам;
+- очередь приоритетов (frustum → расстояние → экранная ошибка → канонический
+  ключ);
+- backpressure без блокировки производителя;
+- отбрасывание stale-поколений и отмена заданий, выпавших из снимка;
+- интеграция со streaming scheduler #276/#277 и `WorldRenderFrame`;
+- headless-тесты бюджета/очереди/backpressure/stale и benchmark.
+
+Не входит: HLOD (#232), VRAM eviction (#234), paging (#238), material-space
+рендер и точная экранная ошибка LOD.
+
+## 3. Архитектура
+
+```
+LogicThread                             RenderThread (GL)
+───────────                             ─────────────────
+WorldStreamingScheduler (#276/#277)
+  tick() → WorldStreamingFrame
+        │
+        ▼
+WorldRenderFramePublisher (#226)
+        │  publish(WorldRenderFrame)
+        ▼
+WorldRenderFrameBridge.beginFrame()  ──▶ FrameBoundaryRenderEngine
+                                             │ transformScene()
+                                             ▼ renderFrame()
+                                      Engine.pumpGpuUploads()
+                                             │
+                                             ▼
+                                      ChunkGpuUploader.update()
+                                        submit(): приоритеты, retain, enqueue
+                                        drain():  GL в пределах бюджета
+                                             │
+                                             ▼
+                                      GpuUploadQueue (#278,
+                                        com.xamlo.core.engine.graphics.upload)
+                                             │  UploadTarget
+                                             ▼
+                                      ChunkMeshElement.upload()
+                                             │
+                                             ▼
+                                      DefaultSceneRenderer
+```
+
+- `engine-graphics` содержит нейтральную очередь `GpuUploadQueue` и
+  `GpuUploadConfig`/`GpuUploadPriority`; она не знает про мир и не трогает GL
+  сама — только вызывает `Runnable` при `drain()`.
+- `engine` содержит `ChunkGpuUploader`; он переводит `PlanetChunkMesh` в
+  вершинную раскладку `ChunkMeshElement`, считает приоритет по позиции камеры
+  и текущему frustum, ведёт поколения по ключу чанка.
+- `Engine` владеет uploader и вызывает его на рендер-потоке в начале
+  `renderFrame()`, после `transformScene()`. Логический поток публикует только
+  неизменяемый `WorldRenderFrame` и не вызывает ни один метод uploader.
+
+## 4. Публичный контракт
+
+| Тип | Модуль | Назначение |
+|---|---|---|
+| `GpuUploadConfig` | engine-graphics | бюджеты jobs/bytes на кадр и границы pending |
+| `GpuUploadPriority` | engine-graphics | приоритет: frustum, расстояние, экранная ошибка |
+| `GpuUploadQueue<K>` | engine-graphics | потокобезопасная очередь, бюджет, stale, backpressure, stats |
+| `GpuUploadQueue.UploadTarget` | engine | шов между очередью и реальным GL-upload |
+| `ChunkGpuUploader` | engine | мост `WorldRenderFrame` → `ChunkMeshElement`, поколения по ключу |
+| `ChunkGpuUploader.UploadTarget` | engine | headless-шов для тестов и альтернативных бэкендов |
+| `Engine.getChunkGpuUploader()` | engine | доступ к uploader'у и статистике |
+
+`GpuUploadQueue` не зависит от `engine-world` и `engine`; `ChunkGpuUploader`
+находится на слое, который уже связывает мир и графику.
+
+## 5. Кадровый бюджет и очередь
+
+`GpuUploadConfig`:
+
+| Поле | Смысл |
+|---|---|
+| `maxJobsPerFrame` | максимум заданий, исполняемых за один `drain` |
+| `maxBytesPerFrame` | максимум байт upload за кадр |
+| `maxPendingJobs` | граница ожидающей очереди по заданиям |
+| `maxPendingBytes` | граница ожидающей очереди по байтам |
+
+Порядок заданий: `GpuUploadPriority` (frustum, расстояние, экранная ошибка),
+затем `PlanetChunkOrder.COMPARATOR`, затем порядок постановки. Поэтому
+результат детерминирован и не зависит от `HashMap`/порядка завершения
+worker-ов стриминга.
+
+Если первое задание само больше `maxBytesPerFrame`, оно всё равно выполняется
+одно: очередь не должна голодать из-за одного крупного чанка. Остальные
+задания ждут следующего кадра.
+
+## 6. Backpressure
+
+- `enqueue` возвращает `false`, когда `pending` достиг `maxPendingJobs` или
+  `maxPendingBytes`; счётчик `dropped` растёт, вызывающий поток не блокируется.
+- `ChunkGpuUploader` запоминает, что задание не поставлено, и повторяет
+  попытку следующим кадром. Уже загруженный `contentHash` повторно не
+  загружается.
+- `WorldRenderFramePublisher` и `WorldStreamingSink` сохраняют собственный
+  коалесинг; upload-очередь не заменяет их backpressure, а ограничивает уже
+  принятые к загрузке меши.
+
+## 7. Stale и отмена
+
+- Поколение задания — монотонный счётчик по ключу чанка. Если меш пересобрался
+  до upload, старая запись заменяется новой (`superseded`), а старая при
+  разборе очереди отбрасывается (`stale`), не расходуя бюджет.
+- `ChunkGpuUploader.submit` вызывает `GpuUploadQueue.retainOnly(keys)` с
+  ключами текущего снимка: задание по чанку, выпавшему из кадра, отменяется
+  (`cancelled`).
+- Отмена не прерывает выполняющийся GL-upload; она лишь не даёт начать
+  устаревшую загрузку. Это согласуется с #277, где отмена стриминга не
+  прерывает уже выполняющийся мешинг.
+
+## 8. Потоки и GL
+
+- `submit` и `drain` — только рендер-поток. `Engine` вызывает их из
+  `FrameBoundaryRenderEngine.renderFrame`-хука.
+- `GpuUploadQueue.enqueue` потокобезопасен и не трогает GL; `drain` удерживает
+  внутренний lock только на манипуляциях с очередью, а `Runnable` выполняет
+  без lock, чтобы producer не ждал длинный upload.
+- На логическом потоке нет ни GL-вызовов, ни `Future.get`, ни блокирующих
+  очередей: он только публикует `WorldRenderFrame`.
+- `ChunkMeshElement` создаётся на рендер-потоке при первом появлении чанка в
+  снимке; его `init()`/`release()` остаются на рендер-потоке.
+
+## 9. Вершинный формат
+
+`PlanetChunkMesh.surfaceMesh()` упаковывается в существующую раскладку
+`ChunkMeshElement` (9 float на вершину: pos3 + color4 + uv2). Нормали
+кодируются в цвет `(n*0.5+0.5)`, UV пока нулевые: это нейтральный
+debug-материал для проверки загрузки и видимости. Material-space/triplanar
+рендер остаётся за `MaterialRenderRegistry` (#228) и не входит в #278.
+
+Модельная матрица элемента — трансляция `frameOrigin + referencePoint`.
+Границы для frustum-culling регистрируются в тех же мировых координатах, если
+они помещаются в `int`; иначе culling деградирует в off.
+
+## 10. Тесты и benchmark
+
+Новые тесты:
+
+- `GpuUploadQueueTest` (`engine-graphics`) — 12 тестов: бюджеты jobs/bytes,
+  приоритеты frustum/расстояние/ошибка, канонический tie-break, backpressure по
+  jobs и bytes, замена поколений, дубликат, cancel/retainOnly, одиночное
+  большое задание, ошибка upload, запрет reentrant `drain`, конкурентные
+  producers.
+- `ChunkGpuUploaderTest` (`engine`) — 8 тестов: submit без GL, кадровый
+  бюджет, приоритет по расстоянию, отсутствие повторного upload, замена
+  `contentHash`, отмена выпавшего ключа, повтор после backpressure,
+  renderables/release, упаковка вершин.
+- `ChunkGpuUploaderBenchmarkTest` (`engine`) — 300 кадров, 64 чанка, 8
+  изменений и 8 upload на кадр.
+
+Команды:
+
+```bash
+export JAVA_HOME=~/.sdkman/candidates/java/temurin-19
+mvn -B clean install -DskipTests
+mvn -B -pl engine-graphics test
+mvn -B -pl engine test
+mvn -B -pl engine-graphics -Dtest=GpuUploadQueueTest test
+mvn -B -pl engine -Dtest=ChunkGpuUploaderTest test
+mvn -B -pl engine -Dtest=ChunkGpuUploaderBenchmarkTest test
+```
+
+Результат прогона на satomi-pc:
+
+- `mvn -B clean install -DskipTests` — BUILD SUCCESS по всем модулям.
+- `engine-world` — 491 тест, 0 failures.
+- `engine-graphics` — 547 тестов, 0 failures.
+- `engine` — 48 тестов, 0 failures.
+- Benchmark (indicative): p50 = 0.037 ms, p99 = 0.451 ms, max = 21.983 ms
+  (первый кадр/JIT), 2400 upload за 300 кадров, 0 dropped, 56 superseded.
+  p99 остаётся ниже 100 ms, ни один кадр не превышает 200 ms.
+
+## 11. Ограничения и follow-up
+
+- Нет VRAM eviction: загруженные элементы не освобождаются при выпадении из
+  кадра. Политика вытеснения — #234.
+- Нет paging: снимок содержит уже готовые CPU-меши; подкачка страниц — #238.
+- Нет HLOD: план HLOD не участвует в upload — #232.
+- Точная экранная ошибка LOD требует `PlanetLodPolicy`, которой нет на
+  рендер-слое. Сейчас используется монотонный суррогат; очередь всё равно
+  соблюдает frustum/расстояние и канонический порядок. Уточнение — при
+  появлении политики в снимке кадра.
+- Цвет/Normal-debug и нулевые UV — временный материал; material-space путь
+  остаётся отдельным.
+- `maxPendingJobs`/`latestGeneration` растут вместе с числом увиденных
+  ключей; ограничение памяти очереди — вместе с #234.
