@@ -1,7 +1,8 @@
 # E7.3: WorldRenderFrame bridge and thread-safe world publication
 
 - Статус: реализовано, Redmine #226 (эпик E7 #210).
-- База: superproject `gl46`, submodule `engine` `main` (`802c748`).
+- База: superproject `gl46` (`ffa9772`), submodule `engine` `main` (`3100ef8`,
+  включая E7.12a/#286).
 - Ветки: `engine` и superproject — `agent/226-world-render-frame`.
 - Дата: 2026-12-06.
 - Область: только мост и публикация снимка. Стриминг (#230), HLOD (#232)
@@ -27,6 +28,7 @@
 | `revision` | монотонная ревизия снимка |
 | `frameId` | система отсчёта локального кадра |
 | `frameOrigin` | начало кадра в системных координатах |
+| `renderOrigin` | начало camera-relative рендера в системных координатах |
 | `timeSeconds` | время кадра |
 | `chunkMeshes` | готовые `PlanetChunkMesh` |
 | `materialRanges` | диапазоны материалов (`MaterialRange`) |
@@ -41,7 +43,12 @@
 
 Начало кадра (`frameOrigin`) задано в `double`; вершины мешей и DTO уже
 заданы относительно него. Рендер прибавляет начало один раз, не теряя
-точность на больших мировых координатах.
+точность на больших мировых координатах. `renderOrigin` (E7.12a) — второе
+`double`-начало, уже для camera-relative рендера: сцена считает
+`frameOrigin + local - renderOrigin` в `double` и только затем переходит к
+`float`. Старые конструкторы без `renderOrigin` трактуют его как системный
+нуль и сохраняют прежнее поведение. Подробности и benchmark — в
+`docs/engine/precision.md`.
 
 ### 2.2. `WorldRenderFramePublisher`
 
@@ -83,8 +90,8 @@ WorldRenderFrame current = bridge.current(); // на потоке рендера
 слое, который уже зависит и от `engine-world`, и от `engine-graphics`.
 Адаптер переводит world-DTO в нейтральные graphics-DTO:
 
-- `GasRenderFrame` → `GasVolumeData` (bounds → `localToWorld`);
-- `FloraRenderFrame` → `FloraClusterData` (local offset → `localToWorld`);
+- `GasRenderFrame` → `GasVolumeData` (`frameOrigin + bounds.min - renderOrigin`);
+- `FloraRenderFrame` → `FloraClusterData` (`frameOrigin + localOffset - renderOrigin`);
 - меши чанков, диапазоны материалов, HLOD-план и гидрологический снимок
   доступны через отдельные getter'ы для будущих проходов рендера.
 

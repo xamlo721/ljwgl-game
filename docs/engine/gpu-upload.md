@@ -1,9 +1,10 @@
 # E7.7c: time-sliced GPU upload
 
 - Статус: реализовано, Redmine #278 (umbrella E7.7 #230).
-- База: superproject `gl46` (`9b4a841`), `engine-world` `ljwgl-migration`
-  (`4b4c560`, включает #276/#277), `engine-graphics` и `engine` — записанные
-  в `gl46` коммиты.
+- База: superproject `gl46` (`ffa9772`, после #275), `engine` `main`
+  (`3100ef8`, после #286), `engine-graphics` `gl46` (`979e98d`),
+  `engine-world` `0ceeb0c` (после #275, включает #276/#277).
+- PR heads на момент ревью: `engine` — `4ac2cb1`, `engine-graphics` — `50bb63f`.
 - Ветки: `engine-graphics`, `engine`, superproject — `agent/278-gpu-upload`
   / `agent/278-gpu-upload-super`.
 - Дата: 2026-12-07.
@@ -108,7 +109,10 @@ WorldRenderFrameBridge.beginFrame()  ──▶ FrameBoundaryRenderEngine
 Порядок заданий: `GpuUploadPriority` (frustum, расстояние, экранная ошибка),
 затем `PlanetChunkOrder.COMPARATOR`, затем порядок постановки. Поэтому
 результат детерминирован и не зависит от `HashMap`/порядка завершения
-worker-ов стриминга.
+worker-ов стриминга. Расстояние и frustum считаются в одном camera-relative
+базисе: `WorldRenderFrame.chunkRenderOffset(mesh)` =
+`frameOrigin + referencePoint - renderOrigin`, а `PrecisionCamera.getPosition()`
+тоже возвращает render-relative координаты (#286).
 
 Если первое задание само больше `maxBytesPerFrame`, оно всё равно выполняется
 одно: очередь не должна голодать из-за одного крупного чанка. Остальные
@@ -133,9 +137,13 @@ worker-ов стриминга.
 - `ChunkGpuUploader.submit` вызывает `GpuUploadQueue.retainOnly(keys)` с
   ключами текущего снимка: задание по чанку, выпавшему из кадра, отменяется
   (`cancelled`).
-- Отмена не прерывает выполняющийся GL-upload; она лишь не даёт начать
-  устаревшую загрузку. Это согласуется с #277, где отмена стриминга не
-  прерывает уже выполняющийся мешинг.
+- `cancel`/`retainOnly` ставят generation watermark: повторная постановка с
+  тем же или меньшим поколением отклоняется. Если отмена успела до старта
+  `Runnable`, задание не выполняется.
+- Уже начатый GL-upload не прерывается. Гонка «отмена после последней проверки
+  перед upload» документирована: результат такого upload корректен, но уже не
+  нужен; будущие поколения watermark всё равно отсекает. Это согласуется с
+  #277, где отмена стриминга не прерывает мешинг.
 
 ## 8. Потоки и GL
 
@@ -157,26 +165,28 @@ worker-ов стриминга.
 debug-материал для проверки загрузки и видимости. Material-space/triplanar
 рендер остаётся за `MaterialRenderRegistry` (#228) и не входит в #278.
 
-Модельная матрица элемента — трансляция `frameOrigin + referencePoint`.
-Она обновляется на каждом кадре даже для неизменного меша, поэтому floating
-origin не требует повторного upload. Границы для frustum-culling
-регистрируются в тех же мировых координатах, если они помещаются в `int`;
-иначе culling деградирует в off.
+Модельная матрица элемента — трансляция `frame.chunkRenderOffset(mesh)`:
+`frameOrigin + referencePoint - renderOrigin`, всё в `double` до сужения в
+`float` (#286). Она обновляется на каждом кадре даже для неизменного меша,
+поэтому смена renderOrigin не требует повторного upload. Границы для
+frustum-culling регистрируются в том же camera-relative базисе, если они
+помещаются в `int`; иначе culling деградирует в off.
 
 ## 10. Тесты и benchmark
 
 Новые тесты:
 
-- `GpuUploadQueueTest` (`engine-graphics`) — 12 тестов: бюджеты jobs/bytes,
+- `GpuUploadQueueTest` (`engine-graphics`) — 15 тестов: бюджеты jobs/bytes,
   приоритеты frustum/расстояние/ошибка, канонический tie-break, backpressure по
-  jobs и bytes, замена поколений, дубликат, cancel/retainOnly, одиночное
-  большое задание, ошибка upload, запрет reentrant `drain`, конкурентные
-  producers.
-- `ChunkGpuUploaderTest` (`engine`) — 10 тестов: submit без GL, кадровый
-  бюджет, приоритет по расстоянию, отсутствие повторного upload, замена
-  `contentHash`, отмена выпавшего ключа, повтор после backpressure,
-  renderables/release, упаковка вершин, обновление placement при смене frameOrigin,
-  скрытие старой геометрии при пустом меше.
+  jobs и bytes, замена поколений, дубликат, cancel/retainOnly, generation
+  watermark, отмена во время drain, одиночное большое задание, ошибка upload,
+  запрет reentrant `drain`, конкурентные producers.
+- `ChunkGpuUploaderTest` (`engine`) — 11 тестов: submit без GL, кадровый
+  бюджет, приоритет по camera-relative расстоянию, отсутствие повторного
+  upload, замена `contentHash`, отмена выпавшего ключа, повтор после
+  backpressure, renderables/release, упаковка вершин, обновление placement при
+  смене frameOrigin и ненулевом renderOrigin, скрытие старой геометрии при
+  пустом меше.
 - `ChunkGpuUploaderBenchmarkTest` (`engine`) — 300 кадров, 64 чанка, 8
   изменений и 8 upload на кадр.
 
@@ -195,10 +205,10 @@ mvn -B -pl engine -Dtest=ChunkGpuUploaderBenchmarkTest test
 Результат прогона на satomi-pc:
 
 - `mvn -B clean install -DskipTests` — BUILD SUCCESS по всем модулям.
-- `engine-world` — 491 тест, 0 failures.
-- `engine-graphics` — 547 тестов, 0 failures.
-- `engine` — 50 тестов, 0 failures.
-- Benchmark (indicative): p50 = 0.052 ms, p99 = 0.760 ms, max = 24.521 ms
+- `engine-world` — 507 тестов, 0 failures.
+- `engine-graphics` — 550 тестов, 0 failures.
+- `engine` — 61 тест, 0 failures.
+- Benchmark (indicative): p50 = 0.047 ms, p99 = 0.831 ms, max = 25.719 ms
   (первый кадр/JIT), 2400 upload за 300 кадров, 0 dropped, 56 superseded.
   p99 остаётся ниже 100 ms, ни один кадр не превышает 200 ms.
 
