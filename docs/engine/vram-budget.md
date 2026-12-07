@@ -1,12 +1,14 @@
 # E7.11a: VRAM budget accounting
 
-- Статус: реализовано, Redmine #281 (эпик E7 #210).
+- Статус: учёт реализован в #281; резервы под upload добавлены в E7.11b
+  (#282) и описаны ниже и в `docs/engine/vram-residency.md`.
 - База: superproject `gl46` (`0db14bf`, после #278), `engine-graphics` `575a8b7`,
   `engine` `9c041c9`, `engine-world` `0ceeb0c`.
 - Ветки: `engine-graphics` и `engine` — `agent/281-vram-budget`,
   superproject — `agent/281-vram-budget-super`.
 - Дата: 2026-12-07.
-- Область: только учёт VRAM, лимит и отчёт. Eviction (#283), pinning (#284),
+- Область: учёт VRAM, лимит, отчёт и резервы под upload. Eviction (#283) и
+  pinning (#284) реализованы отдельно в `docs/engine/vram-residency.md`;
   paging (#238) и HLOD (#232) не входят.
 
 ## 1. Проблема
@@ -33,9 +35,10 @@
 - строгий режим с явной ошибкой и мягкий режим деградации;
 - отчёт и статистика по категориям и пиковому потреблению;
 - интеграция с `ChunkGpuUploader`/`GpuUploadQueue` без eviction и pinning;
+- резервирование ёмкости под ожидающий upload (`VramReservation`, #282);
 - headless-тесты accounting/limit/overflow/reload.
 
-Не входит:
+Не входит (реализовано в E7.11c/d, см. `vram-residency.md`):
 
 - вытеснение уже загруженных ресурсов (#283);
 - pinning и приоритетное удержание (#284);
@@ -77,6 +80,8 @@ Texture / TextureArray / TextureAtlas
 | `VramCategory` | engine-graphics | категории VBO/IBO/texture/atlas/array/other |
 | `VramBudget` | engine-graphics | глобальный лимит, аллокации, статистика, отчёт |
 | `VramAllocation` | engine-graphics | учётная запись ресурса; `resize`, `close` |
+| `VramReservation` | engine-graphics | резерв под upload; `commit`, `grow`, `close` |
+| `VramBudget.reserve/tryReserve` | engine-graphics | удержание ёмкости до фактического upload |
 | `VramBudgetExceededException` | engine-graphics | явная ошибка строгого режима |
 | `VramFootprint` | engine-graphics | расчёт байт для VBO/IBO/текстур |
 | `Texture#getGpuBytes()` | engine-graphics | оценка 2D-текстуры с mipmap |
@@ -103,7 +108,23 @@ Mipmap учитывается потому, что `Texture` и `TextureArray` �
 Каждая учётная запись живёт до `VramAllocation.close()`. Пересборка меша не
 создаёт вторую запись: `ChunkGpuUploader` вызывает `tryResize` для VBO и IBO,
 поэтому старый объём заменяется новым. При удалении GL-ресурса владелец
-обязан закрыть запись. Для текстур предусмотрены явные фабрики:
+обязан закрыть запись.
+
+### 5.1. Резервы под upload (#282)
+
+Задание может ждать в очереди несколько кадров. Чтобы за это время ёмкость не
+занял другой владелец, `ChunkGpuUploader.submit` резервирует прирост VBO/IBO
+через `VramBudget.tryReserve`:
+
+- резерв входит в проверку лимита (`canFit`), но не в `usedBytes()`;
+- `availableBytes()` и `Stats.availableBytes()` вычитают `reservedBytes`;
+- на успешном `drain` `VramUpdate` либо превращает резерв в
+  `VramAllocation` (`reservation.commit()`), либо поглощает его ростом старой
+  аллокации (`reservation.grow(allocation, newBytes)`);
+- отмена, замена поколения, backpressure и ошибка GL закрывают резерв
+  (`close()`), поэтому `reservedBytes` возвращается к нулю.
+
+Для текстур предусмотрены явные фабрики:
 
 ```java
 VramBudget budget = engine.getVramBudget();
@@ -160,10 +181,11 @@ headless-тестов и специализированных хостов мо�
 
 `VramBudget.stats()` возвращает неизменяемый снимок:
 
-- `limitBytes`, `usedBytes`, `availableBytes`, `peakBytes`;
+- `limitBytes`, `usedBytes`, `reservedBytes`, `availableBytes`, `peakBytes`;
 - `liveAllocations`, `totalAllocations`, `releases`, `resizes`, `overflows`;
-- `categories` — по каждой категории: текущий объём, пик, живые и всего
-  созданных записей.
+- `reservations`, `cancelledReservations`;
+- `categories` — по каждой категории: использованный и зарезервированный
+  объём, пик, живые и всего созданных записей.
 
 `VramBudget.report()` даёт стабильный человекочитаемый текст для лога и
 Redmine: итоговая строка, строки категорий и счётчики превышений.
@@ -179,6 +201,8 @@ Redmine: итоговая строка, строки категорий и сч�
 - `VramBudgetTest` (`engine-graphics`) — 9 тестов: аллокация/освобождение,
   рост/уменьшение и пик, строгое превышение, мягкая деградация, `tryResize`,
   закрытая запись, отчёт, конкурентные аллокации без превышения лимита.
+- `VramReservationTest` (`engine-graphics`) — 7 тестов резервов: ёмкость без
+  `used`, commit/grow, отказ, идемпотентное закрытие, конкурентные резервы.
 - `VramFootprintTest` (`engine-graphics`) — 6 тестов: VBO/IBO, mipmap-цепочка,
   array-слои, `getGpuBytes()` у `Texture`/`TextureArray`, категории atlas,
   прямые фабрики `allocateTexture*`.
@@ -205,17 +229,19 @@ mvn -B -pl engine -Dtest='ChunkGpuUploaderTest' test
 Результат прогона на satomi-pc (2026-12-07):
 
 - `mvn -B clean install -DskipTests` — BUILD SUCCESS по всем модулям.
-- `engine-graphics` — 571 тест, 0 failures (combined с #279).
-- `engine` — 79 тестов, 0 failures (combined с #279).
+- `engine-graphics` — 609 тестов, 0 failures.
+- `engine` — 98 тестов, 0 failures.
 - `engine-world` — 512 тестов, 0 failures.
 - `ChunkGpuUploaderBenchmarkTest` в составе `engine` проходит; отдельных
   измерений для учёта нет — учёт выполняется на CPU и не делает GL-вызовов.
 
 ## 9. Ограничения и follow-up
 
-- Нет eviction: при выпадении чанка из кадра его VBO/IBO остаются на GPU и в
-  бюджете. Освобождение — #283.
-- Нет pinning: бюджет не различает закреплённые и вытесняемые ресурсы — #284.
+- Eviction и pinning реализованы в E7.11c/d (#283/#284); см.
+  `docs/engine/vram-residency.md`. Бюджет сам по себе по-прежнему не вытесняет
+  и не закрепляет ресурсы — это делает `VramResidency`/`VramPinning`.
+- `availableBytes()` теперь вычитает `reservedBytes`; код, который ожидал
+  старое `limit - used`, должен учитывать резервы.
 - Нет paging — #238.
 - Legacy-загрузчики текстур (`SimpleResourceLoader` и прямые конструкторы
   `Texture`/`TextureArray`) не получают бюджет автоматически. Для учёта нужно

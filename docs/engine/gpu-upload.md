@@ -34,8 +34,9 @@
 - интеграция со streaming scheduler #276/#277 и `WorldRenderFrame`;
 - headless-тесты бюджета/очереди/backpressure/stale и benchmark.
 
-Не входит: VRAM eviction (#234), paging (#238), material-space
-рендер и точная экранная ошибка LOD.
+Не входит: paging (#238), material-space рендер и точная экранная ошибка LOD.
+VRAM accounting, резервы, eviction и pinning вынесены в E7.11 (#281–#285,
+`docs/engine/vram-budget.md` и `docs/engine/vram-residency.md`).
 
 ## 3. Архитектура
 
@@ -212,8 +213,8 @@ mvn -B -pl engine -Dtest=ChunkGpuUploaderBenchmarkTest test
 
 - `mvn -B clean install -DskipTests` — BUILD SUCCESS по всем модулям.
 - `engine-world` — 512 тестов, 0 failures.
-- `engine-graphics` — 571 тест, 0 failures.
-- `engine` — 79 тестов, 0 failures.
+- `engine-graphics` — 609 тестов, 0 failures.
+- `engine` — 98 тестов, 0 failures.
 - Benchmark (indicative): p50 = 0.038 ms, p99 = 0.602 ms, max = 27.770 ms
   (первый кадр/JIT), 2400 upload за 300 кадров, 0 dropped, 56 superseded.
   p99 остаётся ниже 100 ms, ни один кадр не превышает 200 ms.
@@ -221,9 +222,18 @@ mvn -B -pl engine -Dtest=ChunkGpuUploaderBenchmarkTest test
 ## 11. Ограничения и follow-up
 
 - Учёт VRAM (VBO/IBO и общий лимит) добавлен в E7.11a (#281) и описан в
-  `docs/engine/vram-budget.md`; eviction по-прежнему не входит.
-- Нет VRAM eviction: загруженные элементы не освобождаются при выпадении из
-  кадра. Политика вытеснения — #283.
+  `docs/engine/vram-budget.md`.
+- E7.11b (#282) добавляет резерв VRAM на время ожидания upload: `submit`
+  удерживает прирост VBO/IBO через `VramBudget.tryReserve`, а `drain`
+  потребляет резерв. Поэтому очередь больше не может быть вытеснена
+  конкурентной аллокацией между кадрами; подробности — в
+  `docs/engine/vram-residency.md`.
+- VRAM eviction и pinning реализованы в E7.11c/d (#283/#284):
+  `ChunkGpuUploader` при нехватке бюджета вытесняет дальние/невидимые чанки
+  через `VramResidency`, а `VramPinning` защищает atlas/texture arrays. См.
+  `docs/engine/vram-residency.md`.
+- E7.11e (#285) связывает стриминг, upload и evict в
+  `WorldStreamingVramScheduler`; `Engine.pumpGpuUploads()` идёт через него.
 - Нет paging: снимок содержит уже готовые CPU-меши; подкачка страниц — #238.
 - HLOD detail-ветка добавлена в #279: при наличии `HlodFramePlan`
   upload ограничивается `DETAIL_TERRAIN`-записями, а порог dither берётся из
