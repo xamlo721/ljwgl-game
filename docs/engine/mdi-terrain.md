@@ -10,8 +10,9 @@
 - Дата: 2026-12-07.
 - Область: indirect-батчи detail-terrain по material/atlas, per-chunk
   bounds/LOD, потребление `HlodFramePlan` (#279), учёт VRAM (#281).
-- Не входит: VRAM eviction (#234), R3500 acceptance (#235), out-of-core
-  paging (#238), proxy/heightfield-батчи (они остаются в #279).
+- Не входит: VRAM eviction (#234), out-of-core paging (#238),
+  proxy/heightfield-батчи (они остаются в #279). Headless R3500 acceptance
+  (#287/#288) использует те же ключи чанков, но не запускает GL/MDI.
 
 ## 1. Проблема
 
@@ -199,4 +200,6 @@ mvn -B -pl engine -am test
   автоматический выбор по возможностям хоста и бюджету — follow-up.
 - Proxy/heightfield в бюджет #281 по-прежнему не входят (это граница #279),
   MDI учитывает только свои detail-буферы.
-- Eviction (#234), R3500 acceptance (#235), paging (#238) не затронуты.
+- Eviction (#234) и paging (#238) не затронуты. Headless R3500
+  acceptance (#287/#288) проверяет CPU-выбор/швы/точность, GPU MDI smoke
+  остаётся отдельной проверкой на машине с дисплеем.
