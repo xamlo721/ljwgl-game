@@ -5,6 +5,8 @@
   `engine-graphics` `525545b`, `engine-world` `c7350aa`.
 - Ветки: `engine` и `engine-graphics` — `agent/280-mdi-terrain`,
   superproject — `agent/280-mdi-terrain-super`.
+- PR пересозданы под `ai-engine-dev` после REQUEST_CHANGES; старые PR/issues
+  закрыты.
 - Дата: 2026-12-07.
 - Область: indirect-батчи detail-terrain по material/atlas, per-chunk
   bounds/LOD, потребление `HlodFramePlan` (#279), учёт VRAM (#281).
@@ -124,15 +126,22 @@ SSBO). `TerrainMdiBridge.supported()` возвращает `false` без это
 
 ## 8. Потоки и интеграция
 
-- `TerrainMdiBridge.update` строит CPU-план и не трогает GL.
-- `WorldRenderFrameScene.getTerrainMdiBatches()` обновляет план один раз на
-  идентичность снимка и вызывает `TerrainMdiBridge.upload()` на
-  рендер-потоке через шов `Uploader`.
+- `TerrainMdiBridge.update(frame, frameClip)` строит CPU-план с той же
+  `projection * view`, которую получит compute-cull. Это гарантирует
+  одинаковые visible-set/`instanceCount` на CPU и GPU; `null` выключает
+  frustum-фильтр.
+- `WorldRenderFrameScene.getTerrainMdiBatches()` передаёт актуальный
+  `getProjectionMatrix()`, обновляет план один раз на идентичность снимка и
+  вызывает `TerrainMdiBridge.upload()` на рендер-потоке через шов `Uploader`.
 - `DefaultSceneRenderer` в opaque-world проходе выполняет
   `dispatchCull(frameClip)` и `draw(scene)` для каждого батча.
-- Если MDI включён, `WorldRenderFrameScene` не добавляет detail-чанки из
-  `ChunkGpuUploader` в `getRenderableObject()`: иначе была бы двойная
-  отрисовка. Proxy/heightfield из `HlodRenderBridge` остаются.
+- Если MDI включён **и upload успешен**, `WorldRenderFrameScene` не добавляет
+  detail-чанки из `ChunkGpuUploader` в `getRenderableObject()`: иначе была бы
+  двойная отрисовка.
+- Если upload отклонён бюджетом, GL ошибкой или ещё не выполнен, сцена
+  выставляет `terrainMdiReady() == false` и возвращает detail-чанки на
+  per-chunk путь. `getTerrainMdiBatches()` в этом состоянии пуст, поэтому
+  detail не исчезают. Proxy/heightfield из `HlodRenderBridge` остаются.
 - Логический поток публикует `WorldRenderFrame` и GL не вызывает.
 
 ## 9. Проверки
@@ -149,29 +158,34 @@ mvn -B -pl engine -am test
 
 - `TerrainMdiPlanTest` (engine-graphics): команды и material-группы,
   per-command frustum/LOD, conservative AABB-sphere, CPU-эталон,
-  `matchesInstanceCounts` для сверки с GPU.
+  `matchesInstanceCounts` для сверки с GPU (0 и ненулевые наборы).
 - `GpuTerrainMdiBatchTest` (engine-graphics): общий VBO/IBO, глобальные
   `firstIndex/baseVertex`, draw/tri счётчики, отсутствие VRAM-учёта до
-  upload, явная ошибка без GL 4.6.
+  upload, транзакционный reject/rollback, освобождение при пустом снимке,
+  явная ошибка без GL 4.6.
 - `TerrainMdiShaderSourceTest` (engine-graphics): GLSL 460, `gl_DrawID`,
   draw-meta, direct `instanceCount = 0/1`, отсутствие atomic append.
 - `TerrainMdiBridgeTest` (engine): HLOD-gate, dither из плана,
-  material-range команды, выключенный/неподдерживаемый fallback, сцена.
+  material-range команды, parity с ненулевым frustum
+  (visibleCommands/mdiDrawCalls/visibleTriangles, skip пустой группы),
+  per-chunk fallback при неудачном upload и отсутствие дублей при успешном.
 
 Результаты на satomi-pc:
 
 | Модуль | Тестов | Падений |
 |---|---:|---:|
-| engine-graphics | 585 | 0 |
+| engine-graphics | 588 | 0 |
 | engine-world | 512 | 0 |
-| engine (с `-am`) | 83 | 0 |
+| engine (с `-am`) | 86 | 0 |
 
 ## 10. Ограничения и follow-up
 
 - Батч перестраивает общий VBO/IBO при изменении снимка; инкрементальная
   арена для частично изменившихся чанков — отдельная оптимизация.
-- Атлас один на батч; несколько atlas'ов требуют нескольких батчей (мост
-  создаёт один, пока в снимке нет texture-ключа).
+- Material/atlas binding: сейчас один atlas на батч и material только
+  группирует команды; выбор atlas-слоя/UV-rect в шейдере — follow-up.
+- `matchesInstanceCounts` покрывает 0/nonzero наборы в тестах; реальный
+  readback (`glGetBufferSubData`) для диагностических smoke — follow-up.
 - MDI-ветка включается явно через `TerrainMdiBridge.Config.ENABLED`;
   автоматический выбор по возможностям хоста и бюджету — follow-up.
 - Proxy/heightfield в бюджет #281 по-прежнему не входят (это граница #279),
