@@ -149,7 +149,7 @@ mvn -B -pl engine-world test -Dtest='StaticContactNarrowphaseTest,StaticContactB
 - `StaticContactBenchmarkTest`: 1000 тел (сфера/бокс/капсула) на статической
   сетке 12×12, 60 шагов по 1/60 с.
 
-Полный набор `engine-world`: **499 тестов, 0 падений**; новые тесты
+Полный набор `engine-world`: **507 тестов, 0 падений**; новые тесты
 входят в общий прогон.
 
 ## 4. Benchmark
@@ -199,7 +199,9 @@ SweepSlideResult result = resolver.move(body, displacement, timeSeconds);
 5. цикл повторяется до `maxSlides()` (8) или исчерпания смещения.
 
 Капсула аппроксимируется сферами вдоль локальной оси Y с шагом не больше
-радиуса (не более 64 сэмплов); сфера — одним сэмплом. Это переиспользует
+радиуса; число сегментов вычисляется как `ceil(2 * halfHeight / radius)` без
+верхнего ограничения, поэтому длинная тонкая капсула не оставляет промежутков
+между сэмплами. Сфера — один сэмпл. Это переиспользует
 точный sphere-vs-mesh narrowphase E7.4 и не добавляет новый код в сервис
 запросов. При шаге вперёд тело может продвинуться не меньше чем на радиус
 капсулы, чтобы нижняя сфера оказалась над кромкой; это ограниченный
@@ -218,8 +220,9 @@ kinematic step, а не телепорт через произвольную г�
 mvn -B -pl engine-world test   -Dtest='KinematicSweepSlideTest,KinematicSweepSlideBenchmarkTest'
 ```
 
-- `KinematicSweepSlideTest` (7 тестов): свободное движение, скольжение
+- `KinematicSweepSlideTest` (8 тестов): свободное движение, скольжение
   капсулы вдоль стены, быстрое тело без туннелирования (сфера и капсула),
+  длинная тонкая капсула (`halfHeight=10`, `radius=0.1`) против узкой стены,
   шаг на низкую ступеньку и отказ на высокой, склон 30°, детерминизм
   повторного прогона.
 - `KinematicSweepSlideBenchmarkTest`: 1000 тел (сфера/капсула) на
@@ -228,8 +231,8 @@ mvn -B -pl engine-world test   -Dtest='KinematicSweepSlideTest,KinematicSweepSli
 Пример метрик на текущей машине:
 
 ```
-E7.5b sweep-and-slide benchmark: bodies=1000 steps=60 totalMs=19497.9
-  avgStepMs=324.965 perBodyUs=324.965 sweeps=120000 slides=60000
+E7.5b sweep-and-slide benchmark: bodies=1000 steps=60 totalMs=18892.6
+  avgStepMs=314.876 perBodyUs=314.876 sweeps=120000 slides=60000
   contacts=60000 stepped=0 chunks=1
 ```
 
