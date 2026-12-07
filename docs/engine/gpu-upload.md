@@ -172,10 +172,11 @@ origin не требует повторного upload. Границы для fr
   jobs и bytes, замена поколений, дубликат, cancel/retainOnly, одиночное
   большое задание, ошибка upload, запрет reentrant `drain`, конкурентные
   producers.
-- `ChunkGpuUploaderTest` (`engine`) — 9 тестов: submit без GL, кадровый
+- `ChunkGpuUploaderTest` (`engine`) — 10 тестов: submit без GL, кадровый
   бюджет, приоритет по расстоянию, отсутствие повторного upload, замена
   `contentHash`, отмена выпавшего ключа, повтор после backpressure,
-  renderables/release, упаковка вершин, обновление placement при смене frameOrigin.
+  renderables/release, упаковка вершин, обновление placement при смене frameOrigin,
+  скрытие старой геометрии при пустом меше.
 - `ChunkGpuUploaderBenchmarkTest` (`engine`) — 300 кадров, 64 чанка, 8
   изменений и 8 upload на кадр.
 
@@ -196,7 +197,7 @@ mvn -B -pl engine -Dtest=ChunkGpuUploaderBenchmarkTest test
 - `mvn -B clean install -DskipTests` — BUILD SUCCESS по всем модулям.
 - `engine-world` — 491 тест, 0 failures.
 - `engine-graphics` — 547 тестов, 0 failures.
-- `engine` — 49 тестов, 0 failures.
+- `engine` — 50 тестов, 0 failures.
 - Benchmark (indicative): p50 = 0.039 ms, p99 = 0.590 ms, max = 24.369 ms
   (первый кадр/JIT), 2400 upload за 300 кадров, 0 dropped, 56 superseded.
   p99 остаётся ниже 100 ms, ни один кадр не превышает 200 ms.
@@ -213,5 +214,7 @@ mvn -B -pl engine -Dtest=ChunkGpuUploaderBenchmarkTest test
   появлении политики в снимке кадра.
 - Цвет/Normal-debug и нулевые UV — временный материал; material-space путь
   остаётся отдельным.
+- Пустой меш исключается из renderable-списка, но его GPU-ресурс не
+  освобождается: политика вытеснения — #234.
 - `maxPendingJobs`/`latestGeneration` растут вместе с числом увиденных
   ключей; ограничение памяти очереди — вместе с #234.
