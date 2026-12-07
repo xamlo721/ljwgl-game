@@ -220,8 +220,10 @@ mvn -B -pl engine -Dtest=ChunkGpuUploaderBenchmarkTest test
 
 ## 11. Ограничения и follow-up
 
+- Учёт VRAM (VBO/IBO и общий лимит) добавлен в E7.11a (#281) и описан в
+  `docs/engine/vram-budget.md`; eviction по-прежнему не входит.
 - Нет VRAM eviction: загруженные элементы не освобождаются при выпадении из
-  кадра. Политика вытеснения — #234.
+  кадра. Политика вытеснения — #283.
 - Нет paging: снимок содержит уже готовые CPU-меши; подкачка страниц — #238.
 - Нет HLOD: план HLOD не участвует в upload — #232.
 - Точная экранная ошибка LOD требует `PlanetLodPolicy`, которой нет на
