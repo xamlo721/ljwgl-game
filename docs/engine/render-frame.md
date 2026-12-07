@@ -164,4 +164,6 @@ mvn -B -pl engine \
 - GPU-кэши и их загрузка — ответственность рендерера; мост лишь гарантирует
   стабильность одного снимка на кадр. С E7.7c (#278) загрузку streamed-мешей
   выполняет `ChunkGpuUploader` с кадровым бюджетом и приоритетной очередью
-  (`docs/engine/gpu-upload.md`).
+  (`docs/engine/gpu-upload.md`). С E7.11e (#285) `WorldStreamingVramScheduler`
+  связывает этот шаг со стримингом и eviction; см.
+  `docs/engine/vram-residency.md`.
