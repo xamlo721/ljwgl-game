@@ -110,7 +110,13 @@ uvec4 info;    // lod, material, dither-bits, flags
 - повторный upload делает `VramAllocation.tryResize`, а не плодит записи;
 - при нехватке места `upload()` возвращает `false`, `budgetRejected`
   растёт, а хост может остаться на per-chunk пути. Скрытого обхода
-  бюджета нет.
+  бюджета нет;
+- stale `glGetError` сбрасывается до upload'а, чтобы ошибка предыдущего
+  вызова не отправляла исправный кадр в fallback;
+- ошибка GL после reserve приводит к rollback и `IllegalStateException`
+  внутри батча; `TerrainMdiBridge.upload` ловит любое `RuntimeException`,
+  ставит `ready = false` и возвращает `false`. Исключение не вылетает из
+  рендер-кадра.
 
 CPU-построение плана не трогает `VramBudget`: тест `GpuTerrainMdiBatchTest`
 проверяет, что до upload'а `usedBytes() == 0`.
@@ -138,10 +144,11 @@ SSBO). `TerrainMdiBridge.supported()` возвращает `false` без это
 - Если MDI включён **и upload успешен**, `WorldRenderFrameScene` не добавляет
   detail-чанки из `ChunkGpuUploader` в `getRenderableObject()`: иначе была бы
   двойная отрисовка.
-- Если upload отклонён бюджетом, GL ошибкой или ещё не выполнен, сцена
-  выставляет `terrainMdiReady() == false` и возвращает detail-чанки на
-  per-chunk путь. `getTerrainMdiBatches()` в этом состоянии пуст, поэтому
-  detail не исчезают. Proxy/heightfield из `HlodRenderBridge` остаются.
+- Если upload отклонён бюджетом, бросил исключение/GL ошибку или ещё не
+  выполнен, сцена выставляет `terrainMdiReady() == false` и возвращает
+  detail-чанки на per-chunk путь. `getTerrainMdiBatches()` в этом состоянии
+  пуст, поэтому detail не исчезают. Proxy/heightfield из
+  `HlodRenderBridge` остаются.
 - Логический поток публикует `WorldRenderFrame` и GL не вызывает.
 
 ## 9. Проверки
@@ -168,7 +175,9 @@ mvn -B -pl engine -am test
 - `TerrainMdiBridgeTest` (engine): HLOD-gate, dither из плана,
   material-range команды, parity с ненулевым frustum
   (visibleCommands/mdiDrawCalls/visibleTriangles, skip пустой группы),
-  per-chunk fallback при неудачном upload и отсутствие дублей при успешном.
+  per-chunk fallback при неудачном upload, fallback после throwing
+  uploader'а (исключение не выходит из рендера) и отсутствие дублей при
+  успешном upload.
 
 Результаты на satomi-pc:
 
@@ -176,7 +185,7 @@ mvn -B -pl engine -am test
 |---|---:|---:|
 | engine-graphics | 588 | 0 |
 | engine-world | 512 | 0 |
-| engine (с `-am`) | 86 | 0 |
+| engine (с `-am`) | 87 | 0 |
 
 ## 10. Ограничения и follow-up
 
