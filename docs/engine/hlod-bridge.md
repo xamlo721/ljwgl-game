@@ -8,8 +8,9 @@
   superproject — `agent/279-hlod-bridge-super`.
 - Область: потребление `HlodFramePlan` рендером, dither-crossfade
   detail ↔ proxy, производный heightfield far-LOD, draw/tri отчёт.
-- Не входит: GPU MDI terrain batches (#280), VRAM eviction (#283),
-  R3500 precision acceptance (#235).
+- Не входит: GPU MDI terrain batches (#280), VRAM eviction (#283).
+  Headless R3500 acceptance (#287/#288) использует heightfield отдельным
+  прогоном и не меняет контракт #279.
 
 ## 1. Проблема
 
@@ -244,5 +245,7 @@ JIT и помечены как indicative.
   через `ChunkGpuUploader` (#281); учёт HLOD-ветки — отдельный follow-up.
 - **GPU MDI terrain batches не входят.** Мост рисует через существующий
   `ChunkMeshElement`/`DefaultSceneRenderer`; батчирование — #280.
-- **R3500 не проверялся.** Точность camera-relative уже обеспечена #286, но
-  приёмочный прогон на R3500 — #235.
+- **R3500 проверен headless.** `R3500AcceptanceScenario` (#287/#288) собирает
+  heightfield на R3.5e6, проверяет общие вершины рёбер куба, детерминизм и
+  отсутствие щелей. GPU-смок и полный план HLOD на R3500 остаются частью
+  отдельных GPU-проверок, а не этого headless-пакета.
