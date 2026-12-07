@@ -1,9 +1,9 @@
 # E7.10: water render bridge from hydrology/fluid
 
 - Статус: реализовано, Redmine #233 (эпик E7 #210).
-- База: superproject `gl46`, `engine-world` `ljwgl-migration`
-  (`9f08641`), `engine-graphics` `gl46` (`033695e`), `engine` `main`
-  (`9bfd0b0`).
+- База: superproject `gl46` после #276 (`fcd1cb7`), `engine-world`
+  `ljwgl-migration` после #276 (`4fb65fa`), `engine-graphics` `gl46`
+  (`277fba8`), `engine` `main` (`b1db117`).
 - Ветки: `agent/233-water-render` в `engine-world`, `engine-graphics`,
   `engine`; `agent/233-water-render-super` в superproject.
 - Дата: 2026-12-07.
@@ -88,12 +88,16 @@ logic thread (CPU, GL-free)
 ревизиями и возвращает:
 
 - `uploads` — только новые или изменённые поверхности;
+- `matrixUpdates` — тот же `surfaceId + revision`, но новая `localToWorld`
+  (rebase/смена `frameOrigin`); VBO переливать не нужно;
 - `removed` — исчезнувшие `surfaceId`;
-- `reused` — число неизменённых поверхностей.
+- `reused` — поверхности без изменений вообще.
 
 `WaterSurfaceRenderer.update(...)` при пустом плане не трогает GL. Повторный
 кадр с теми же ревизиями не переливает VBO/EBO; изменившийся том
-перезагружается один, остальные остаются в кэше. Удалённые поверхности
+перезагружается один, остальные остаются в кэше. Для `matrixUpdates` рендерер
+меняет только матрицу в кэше, а draw берёт её оттуда, поэтому смена
+`frameOrigin` не требует переливки геометрии. Удалённые поверхности
 освобождают VAO/VBO/EBO.
 
 ## 5. Translucent-проход и защита от z-fighting
@@ -130,6 +134,11 @@ logic thread (CPU, GL-free)
   `exp(-absorption * depth)`, цвет толщины, процедурные волны от `velocity`
   и пены;
 - альфа зависит от глубины, пены и fresnel; нулевая глубина отбрасывается.
+
+Время для процедурных волн монотонно: `DefaultSceneRenderer` хранит
+`renderStartNanos` и передаёт `WaterSurfaceRenderer.monotonicSeconds(start,
+now)`. Оно не берётся по модулю секунды, поэтому фаза не сбрасывается на
+границе каждой секунды.
 
 ## 7. Публичный API
 
@@ -168,17 +177,23 @@ mvn -B -pl engine test
   пустой том, snapshot-fallback, ревизия только изменённого тома,
   неизменность массы/объёма/снимка.
 - `WaterSurfaceDataTest`, `WaterSurfaceCacheTest`,
-  `WaterShaderSourceTest` (engine-graphics) — DTO, обновление только
-  изменённых ревизий, исходники шейдеров.
+  `WaterSurfaceTimeTest`, `WaterShaderSourceTest` (engine-graphics) — DTO,
+  обновление только изменённых ревизий, обновление матрицы без переливки
+  VBO, монотонное время без сброса фазы, исходники шейдеров.
 - `WaterRenderFrameSceneTest` (engine) — snapshot-fallback, приоритет готовых
   поверхностей, стабильность списка внутри кадра, `frameOrigin` в
   `localToWorld`.
 
-GPU-smoke (ручной, X11/GL 4.6):
+Результаты на базе после merge #276: `engine-world` 450/0,
+`engine-graphics` 535/0, `engine` 38/0.
+
+GPU-smoke (ручной, X11/GL 4.6). Команды `mvn -pl` выполняются из корня
+реактора, `java` — из каталога `engine-graphics`:
 
 ```bash
 mvn -B -q -pl engine-graphics test-compile \
   dependency:build-classpath -Dmdep.outputFile=/tmp/e710-cp.txt
+cd engine-graphics
 DISPLAY=:0 java -cp \
   "target/classes:target/test-classes:$(cat /tmp/e710-cp.txt)" \
   com.xamlo.core.engine.graphics.WaterSurfaceSmoke --context
@@ -186,8 +201,9 @@ DISPLAY=:0 java -cp \
 
 Сцена: озеро 80×40 м и река 100×20 м. Проверяется отсутствие ошибок GL,
 видимая синеватая площадь, повторный `update` без переливки
-(`lastUploaded=0`, `lastReused=2`) и перезагрузка ровно одного тома после
-изменения ревизии (`lastUploaded=1`). Скриншот:
+(`lastUploaded=0`, `lastReused=2`), смена `localToWorld` без переливки VBO
+(`lastUploaded=0`, `lastMatrixUpdates=1`) и перезагрузка ровно одного тома
+после изменения ревизии (`lastUploaded=1`). Скриншот:
 `engine-graphics/target/water-surface-smoke.png`.
 
 ## 9. Ограничения и follow-up
