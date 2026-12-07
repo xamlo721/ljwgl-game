@@ -158,8 +158,10 @@ debug-материал для проверки загрузки и видимо�
 рендер остаётся за `MaterialRenderRegistry` (#228) и не входит в #278.
 
 Модельная матрица элемента — трансляция `frameOrigin + referencePoint`.
-Границы для frustum-culling регистрируются в тех же мировых координатах, если
-они помещаются в `int`; иначе culling деградирует в off.
+Она обновляется на каждом кадре даже для неизменного меша, поэтому floating
+origin не требует повторного upload. Границы для frustum-culling
+регистрируются в тех же мировых координатах, если они помещаются в `int`;
+иначе culling деградирует в off.
 
 ## 10. Тесты и benchmark
 
@@ -170,10 +172,10 @@ debug-материал для проверки загрузки и видимо�
   jobs и bytes, замена поколений, дубликат, cancel/retainOnly, одиночное
   большое задание, ошибка upload, запрет reentrant `drain`, конкурентные
   producers.
-- `ChunkGpuUploaderTest` (`engine`) — 8 тестов: submit без GL, кадровый
+- `ChunkGpuUploaderTest` (`engine`) — 9 тестов: submit без GL, кадровый
   бюджет, приоритет по расстоянию, отсутствие повторного upload, замена
   `contentHash`, отмена выпавшего ключа, повтор после backpressure,
-  renderables/release, упаковка вершин.
+  renderables/release, упаковка вершин, обновление placement при смене frameOrigin.
 - `ChunkGpuUploaderBenchmarkTest` (`engine`) — 300 кадров, 64 чанка, 8
   изменений и 8 upload на кадр.
 
@@ -194,7 +196,7 @@ mvn -B -pl engine -Dtest=ChunkGpuUploaderBenchmarkTest test
 - `mvn -B clean install -DskipTests` — BUILD SUCCESS по всем модулям.
 - `engine-world` — 491 тест, 0 failures.
 - `engine-graphics` — 547 тестов, 0 failures.
-- `engine` — 48 тестов, 0 failures.
+- `engine` — 49 тестов, 0 failures.
 - Benchmark (indicative): p50 = 0.037 ms, p99 = 0.451 ms, max = 21.983 ms
   (первый кадр/JIT), 2400 upload за 300 кадров, 0 dropped, 56 superseded.
   p99 остаётся ниже 100 ms, ни один кадр не превышает 200 ms.
