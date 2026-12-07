@@ -3,7 +3,7 @@
 - Статус: E7.7a (Redmine #276) реализован; E7.7b — отмена и устаревшая работа
   (Redmine #277) реализован и находится на ревью; GPU upload — #278.
 - База: superproject `gl46` (`6cfdba9`), submodule `engine-world`
-  `ljwgl-migration` (`dd672524`).
+  `ljwgl-migration` (`ee770a6`, merged E7.7b #49 и E7.14 #47).
 - Пакет: `com.xamlo.engine.world.streaming` в `engine-world`.
 - Ветки: `engine-world` — `agent/277-streaming-cancel`, superproject —
   `agent/277-streaming-cancel-super`.
