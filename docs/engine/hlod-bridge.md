@@ -157,6 +157,16 @@ Bayer-маски.
 План уже содержит `BodyId`, `alpha`, `depthPrepass` и дистанцию, поэтому хост
 может проиграть их тем же dither-контрактом, не меняя E6.5.
 
+## 6.1. VRAM budget
+
+Detail-ветка идёт через `ChunkGpuUploader`, поэтому после #281 её VBO/IBO
+учитываются в общем `VramBudget` (плюс plan-gate не даёт загружать чанки,
+полностью заменённые proxy). Proxy и heightfield в `HlodRenderBridge`
+используют `ChunkMeshElement::upload` напрямую и пока **не учитываются** в
+`VramBudget`: это осознанный follow-up, а не скрытая утечка в detail-ветке.
+Полноценный учёт потребует передать общий бюджет (или budget-aware
+`UploadTarget`) в мост; публичный API `HlodFramePlan` при этом не меняется.
+
 ## 7. Проверки
 
 ```bash
@@ -228,7 +238,9 @@ JIT и помечены как indicative.
   чанков внутри blend-полосы, complementary-маска не сможет закрыть их
   геометрию — появятся дыры. Это ограничение входного плана, а не dither.
 - **VRAM eviction отсутствует.** Загруженные proxy не освобождаются при
-  выпадении из плана; политика — #234.
+  выпадении из плана; политика — #283.
+- **Proxy/heightfield не учитываются в `VramBudget`.** Detail-ветка учитывается
+  через `ChunkGpuUploader` (#281); учёт HLOD-ветки — отдельный follow-up.
 - **GPU MDI terrain batches не входят.** Мост рисует через существующий
   `ChunkMeshElement`/`DefaultSceneRenderer`; батчирование — #280.
 - **R3500 не проверялся.** Точность camera-relative уже обеспечена #286, но
