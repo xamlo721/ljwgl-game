@@ -34,7 +34,7 @@
 - интеграция со streaming scheduler #276/#277 и `WorldRenderFrame`;
 - headless-тесты бюджета/очереди/backpressure/stale и benchmark.
 
-Не входит: HLOD (#232), VRAM eviction (#234), paging (#238), material-space
+Не входит: VRAM eviction (#234), paging (#238), material-space
 рендер и точная экранная ошибка LOD.
 
 ## 3. Архитектура
@@ -223,7 +223,10 @@ mvn -B -pl engine -Dtest=ChunkGpuUploaderBenchmarkTest test
 - Нет VRAM eviction: загруженные элементы не освобождаются при выпадении из
   кадра. Политика вытеснения — #234.
 - Нет paging: снимок содержит уже готовые CPU-меши; подкачка страниц — #238.
-- Нет HLOD: план HLOD не участвует в upload — #232.
+- HLOD detail-ветка добавлена в #279: при наличии `HlodFramePlan`
+  upload ограничивается `DETAIL_TERRAIN`-записями, а порог dither берётся из
+  плана. Proxy/heightfield загружает отдельный `HlodRenderBridge`
+  (`docs/engine/hlod-bridge.md`); GPU MDI — #280.
 - Точная экранная ошибка LOD требует `PlanetLodPolicy`, которой нет на
   рендер-слое. Сейчас используется монотонный суррогат; очередь всё равно
   соблюдает frustum/расстояние и канонический порядок. Уточнение — при
