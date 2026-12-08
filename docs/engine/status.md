@@ -1,13 +1,13 @@
 # Фактическое состояние движка (gl46)
 
 - Дата проверки: 2026-12-08.
-- База: superproject `gl46` @ `441fe36`; указатели submodules:
+- База: superproject `gl46` @ `8ed0180`; указатели submodules:
   `engine` `c2afd14`, `engine-common` `72228b6`, `engine-graphics` `4c4b016`,
-  `engine-world` `c0b43b6`.
+  `engine-world` `475962e`.
 - Назначение: единая точка правды для README и `docs/engine/*`, чтобы числа и
   статусы не расходились с кодом.
 
-<!-- test-counts: engine-common=29,engine-ui=16,engine-world=548,engine-graphics=609,engine=99,total=1301 -->
+<!-- test-counts: engine-common=29,engine-ui=16,engine-world=556,engine-graphics=609,engine=99,total=1309 -->
 
 ## 1. Тесты
 
@@ -23,11 +23,11 @@ mvn -B test
 |---|---:|---:|
 | `engine-common` | 29 | 0 |
 | `engine-ui` | 16 | 0 |
-| `engine-world` | 548 | 0 |
+| `engine-world` | 556 | 0 |
 | `engine-graphics` | 609 | 0 |
 | `engine` | 99 | 0 |
 | `game` | 0 | 0 |
-| **Итого** | **1301** | **0** |
+| **Итого** | **1309** | **0** |
 
 Числа выше — эталон для `scripts/check-docs.sh`. Исторические счётчики в
 milestone-документах `docs/E6.*.md` описывают состояние на дату соответствующей
