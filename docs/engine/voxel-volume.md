@@ -232,8 +232,11 @@ mvn -B -pl engine-world \
   (`World`, `Chunk`, `ChunkOctree`, `ScalableChunk`, `MeshBuffer`): production-ссылок
   на эти классы не осталось, единственный публичный путь к объёму мира —
   `VoxelVolume` и содержательные E6-контракты.
-- `VoxelVolume` пока read-only: запись/повреждение выполняются существующими
-  `DamageableStaticBody`, `DamageEngine` и серверными операциями.
+- E7.24 (#345, `docs/engine/voxel-edit-api.md`) добавил в `VoxelVolume`
+  мутационные `applyBrush`/`applyEdit`, журнал `revision`/`rollback` и общий
+  `VolumeEditor` для `PlanetVolume`/`ConstructVolume`/`ShipVolume`. Read-only
+  реализации остаются совместимыми через default-методы; `BrickMapVolume`
+  пока не переопределяет запись.
 - Критерий #20 (рабочий публичный контракт мира) покрывается по
   sample/material/iteration/revision, но сам тикет #20 не закрывается в этой
   задаче.
