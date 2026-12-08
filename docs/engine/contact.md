@@ -1,7 +1,7 @@
 # E7.5: static contact narrowphase и kinematic sweep-and-slide
 
-- Статус: E7.5a реализовано (#274), E7.5b реализовано (#275); декомпозиция E7.5 #228.
-- База: superproject `gl46`, submodule `engine-world` `ljwgl-migration` (`4b4c560`).
+- Статус: E7.5a реализовано (#274), E7.5b реализовано (#275), E7.19 convex hull реализовано (#340); декомпозиция E7.5 #228.
+- База: superproject `gl46` `6c8dda3`, submodule `engine-world` `ljwgl-migration` (`49849be`).
 - Пакеты: `com.xamlo.engine.world.collision` и
   `com.xamlo.engine.world.physics` в `engine-world`.
 - Дата: 2026-12-07.
@@ -29,7 +29,8 @@ WorldCollisionQuery (#227)
 StaticContactNarrowphase
  ├─ Sphere   vs triangle → ближайшая точка
  ├─ Capsule  vs triangle → ближайшая пара «отрезок–треугольник»
- └─ Box      vs triangle → углы бокса + вершины треугольника внутри бокса
+ ├─ Box      vs triangle → углы бокса + вершины треугольника внутри бокса
+ └─ ConvexHull vs triangle → GJK/EPA (ConvexContact)
       ↓
 ContactManifold (точки и нормали в кадре тела)
       ↓
@@ -88,10 +89,11 @@ ContactManifold manifold = narrowphase.manifold(body, timeSeconds);
 - `CollisionProxy.Box` — углы бокса, проецирующиеся внутрь треугольника, плюс
   вершины треугольника, попавшие внутрь бокса (важно для ступенек и углов).
 
-`ConvexHull` пока не поддерживается и отвергается
-`UnsupportedOperationException`; это явное ограничение, а не молчаливый
-пропуск. Дубликаты соседних треугольников удаляются по позиции и нормали,
-манифолд ограничен 16 точками.
+`ConvexHull` обрабатывается через GJK/EPA (`ConvexContact`) и даёт один
+контакт на треугольник; подробности — в
+[`convex-contact.md`](convex-contact.md). Вырожденная оболочка не бросает
+исключение и использует явный плоскостной fallback. Дубликаты соседних
+треугольников удаляются по позиции и нормали, манифолд ограничен 16 точками.
 
 ### 2.3. `ContactMaterial`
 
@@ -149,8 +151,9 @@ mvn -B -pl engine-world test -Dtest='StaticContactNarrowphaseTest,StaticContactB
 - `StaticContactBenchmarkTest`: 1000 тел (сфера/бокс/капсула) на статической
   сетке 12×12, 60 шагов по 1/60 с.
 
-Полный набор `engine-world`: **548 тестов, 0 падений**; новые тесты
-входят в общий прогон. Актуальные полные счётчики — в `docs/engine/status.md`.
+Полный набор `engine-world` на ветке E7.19: **564 теста, 0 падений**; новые
+тесты входят в общий прогон. Актуальные полные счётчики — в
+`docs/engine/status.md`.
 
 ## 4. Benchmark
 
@@ -245,12 +248,15 @@ E7.5b sweep-and-slide benchmark: bodies=1000 steps=60 totalMs=18892.6
 - Дискретный `StaticContactNarrowphase` сам по себе по-прежнему может
   протуннелировать быстрое тело; для перемещения нужно использовать
   `KinematicSweepSlide` или CCD E6.8.
-- `KinematicSweepSlide` поддерживает только `Sphere` и `Capsule`; `Box` и
-  `ConvexHull` отвергаются явно, чтобы не подменять их приближением.
+- `KinematicSweepSlide` в E7.5b поддерживает `Sphere` и `Capsule`; box/hull
+  sweep выделен в отдельную задачу E7.20 (#341) и в этой ветке ещё не
+  включён.
 - `WorldCollisionQuery.sphereCast` не принимает `excludeBodyId`, поэтому
   собственный меш тела должен жить в другом экземпляре query или не быть
   зарегистрированным.
-- `ConvexHull` не участвует в статическом narrowphase.
+- `ConvexHull` участвует в статическом narrowphase, но только в паре с
+  треугольниками мира; столкновения двух динамических оболочек остаются
+  задачей будущего парного решателя.
 - Статические SDF, `VoxelVolume` и `BrickMapOctree` не перечисляются как
   треугольники: для них нужен отдельный narrowphase по знаковому расстоянию.
   Сейчас контакт строится только по `MESH`-источникам.
