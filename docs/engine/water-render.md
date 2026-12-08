@@ -184,8 +184,8 @@ mvn -B -pl engine test
   поверхностей, стабильность списка внутри кадра, `frameOrigin` в
   `localToWorld`.
 
-Результаты на базе после merge #276: `engine-world` 450/0,
-`engine-graphics` 535/0, `engine` 38/0.
+Актуальный полный прогон: `engine-world` 548/0, `engine-graphics` 609/0,
+`engine` 99/0, всего по реактору 1301/0 (`docs/engine/status.md`).
 
 GPU-smoke (ручной, X11/GL 4.6). Команды `mvn -pl` выполняются из корня
 реактора, `java` — из каталога `engine-graphics`:

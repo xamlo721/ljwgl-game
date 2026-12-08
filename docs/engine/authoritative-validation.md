@@ -258,8 +258,8 @@ JAVA_HOME=/home/satomi/.sdkman/candidates/java/temurin-19 \
     mvn -B -pl engine-world clean test
 ```
 
-Итог прогона: 451 тест, 0 failures, 0 errors, 0 skipped; новый класс — 15
-тестов.
+Итог прогона: 548 тестов в `engine-world`, 0 failures, 0 errors, 0 skipped;
+новый класс — 15 тестов. Полный реактор — 1301 тест (`docs/engine/status.md`).
 
 ## 11. Ограничения и follow-up
 

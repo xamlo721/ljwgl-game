@@ -199,8 +199,10 @@ mvn -B -pl engine \
 
 | Модуль | Тестов | Падений |
 |---|---:|---:|
-| `engine-world` | 498 | 0 |
-| `engine` | 48 | 0 |
+| `engine-world` | 548 | 0 |
+| `engine` | 99 | 0 |
+
+Полный реактор — 1301 тест, 0 падений (`docs/engine/status.md`).
 
 `mvn -B clean install -DskipTests` — BUILD SUCCESS для всех модулей,
 включая `game`.

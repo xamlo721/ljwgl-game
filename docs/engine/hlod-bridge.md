@@ -188,9 +188,11 @@ mvn -B -pl engine -Dtest='HlodRenderBridgeTest,ChunkGpuUploaderTest,HlodRenderBr
 
 | Модуль | Тестов | Падений |
 |---|---:|---:|
-| engine-graphics | 571 | 0 |
-| engine-world | 512 | 0 |
-| engine | 79 + benchmark | 0 |
+| engine-graphics | 609 | 0 |
+| engine-world | 548 | 0 |
+| engine | 99 (включая benchmark) | 0 |
+
+Полный прогон реактора — 1301 тест, 0 падений (`docs/engine/status.md`).
 
 Новые тесты:
 

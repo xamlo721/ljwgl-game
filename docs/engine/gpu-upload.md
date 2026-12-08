@@ -212,9 +212,11 @@ mvn -B -pl engine -Dtest=ChunkGpuUploaderBenchmarkTest test
 Результат прогона на satomi-pc:
 
 - `mvn -B clean install -DskipTests` — BUILD SUCCESS по всем модулям.
-- `engine-world` — 512 тестов, 0 failures.
+- `engine-world` — 548 тестов, 0 failures.
 - `engine-graphics` — 609 тестов, 0 failures.
-- `engine` — 98 тестов, 0 failures.
+- `engine` — 99 тестов, 0 failures.
+- `engine-common` — 29 тестов, 0 failures; `engine-ui` — 16 тестов, 0 failures.
+- Итого по реактору — 1301 тест, 0 failures (см. `docs/engine/status.md`).
 - Benchmark (indicative): p50 = 0.038 ms, p99 = 0.602 ms, max = 27.770 ms
   (первый кадр/JIT), 2400 upload за 300 кадров, 0 dropped, 56 superseded.
   p99 остаётся ниже 100 ms, ни один кадр не превышает 200 ms.

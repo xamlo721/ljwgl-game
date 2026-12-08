@@ -149,8 +149,8 @@ mvn -B -pl engine-world test -Dtest='StaticContactNarrowphaseTest,StaticContactB
 - `StaticContactBenchmarkTest`: 1000 тел (сфера/бокс/капсула) на статической
   сетке 12×12, 60 шагов по 1/60 с.
 
-Полный набор `engine-world`: **507 тестов, 0 падений**; новые тесты
-входят в общий прогон.
+Полный набор `engine-world`: **548 тестов, 0 падений**; новые тесты
+входят в общий прогон. Актуальные полные счётчики — в `docs/engine/status.md`.
 
 ## 4. Benchmark
 

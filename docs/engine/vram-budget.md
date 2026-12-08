@@ -230,8 +230,9 @@ mvn -B -pl engine -Dtest='ChunkGpuUploaderTest' test
 
 - `mvn -B clean install -DskipTests` — BUILD SUCCESS по всем модулям.
 - `engine-graphics` — 609 тестов, 0 failures.
-- `engine` — 98 тестов, 0 failures.
-- `engine-world` — 512 тестов, 0 failures.
+- `engine` — 99 тестов, 0 failures.
+- `engine-world` — 548 тестов, 0 failures.
+- Полный реактор — 1301 тест, 0 failures (`docs/engine/status.md`).
 - `ChunkGpuUploaderBenchmarkTest` в составе `engine` проходит; отдельных
   измерений для учёта нет — учёт выполняется на CPU и не делает GL-вызовов.
 
