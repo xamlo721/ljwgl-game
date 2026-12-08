@@ -1,7 +1,7 @@
 # E7.5: static contact narrowphase и kinematic sweep-and-slide
 
-- Статус: E7.5a реализовано (#274), E7.5b реализовано (#275); декомпозиция E7.5 #228.
-- База: superproject `gl46`, submodule `engine-world` `ljwgl-migration` (`4b4c560`).
+- Статус: E7.5a реализовано (#274), E7.5b реализовано (#275), E7.20 box/hull sweep реализовано (#341); декомпозиция E7.5 #228.
+- База: superproject `gl46` `6c8dda3`, submodule `engine-world` `ljwgl-migration` (`49849be`).
 - Пакеты: `com.xamlo.engine.world.collision` и
   `com.xamlo.engine.world.physics` в `engine-world`.
 - Дата: 2026-12-07.
@@ -149,8 +149,10 @@ mvn -B -pl engine-world test -Dtest='StaticContactNarrowphaseTest,StaticContactB
 - `StaticContactBenchmarkTest`: 1000 тел (сфера/бокс/капсула) на статической
   сетке 12×12, 60 шагов по 1/60 с.
 
-Полный набор `engine-world`: **548 тестов, 0 падений**; новые тесты
-входят в общий прогон. Актуальные полные счётчики — в `docs/engine/status.md`.
+Полный набор `engine-world` на ветке E7.20: **569 тестов, 0 падений**; новые
+тесты входят в общий прогон. Актуальные полные счётчики — в
+`docs/engine/status.md`. Подробности height/sweep —
+[`height-sweep.md`](height-sweep.md).
 
 ## 4. Benchmark
 
@@ -173,7 +175,8 @@ JAVA_HOME=~/.sdkman/candidates/java/temurin-19 mvn -B -pl engine-world clean tes
 ## 5. Kinematic sweep-and-slide (E7.5b, #275)
 
 `KinematicSweepSlide` двигает тело непрерывным запросом
-`WorldCollisionQuery.sphereCast`, а не телепортирует его на конец шага.
+`WorldCollisionQuery.sphereCast`/`raycast`, а не телепортирует его на конец
+шага.
 Поэтому быстрое тело останавливается на тонкой стене, а не проходит сквозь
 неё. Контакты возвращаются в кадре тела и совместимы с `ContactPoint` E7.5a.
 
@@ -198,10 +201,10 @@ SweepSlideResult result = resolver.move(body, displacement, timeSeconds);
    поднимает тело выше лимита;
 5. цикл повторяется до `maxSlides()` (8) или исчерпания смещения.
 
-Капсула аппроксимируется сферами вдоль локальной оси Y с шагом не больше
-радиуса; число сегментов вычисляется как `ceil(2 * halfHeight / radius)` без
-верхнего ограничения, поэтому длинная тонкая капсула не оставляет промежутков
-между сэмплами. Сфера — один сэмпл. Это переиспользует
+Капсула аппроксимируется сферами вдоль локальной оси Y; бокс — восемью
+углами и центром; выпуклая оболочка — всеми вершинами. Для box/hull радиус
+сэмпла равен `skinMeters`, поэтому точка не стартует ровно на опоре и не
+застревает в ней. Это переиспользует
 точный sphere-vs-mesh narrowphase E7.4 и не добавляет новый код в сервис
 запросов. При шаге вперёд тело может продвинуться не меньше чем на радиус
 капсулы, чтобы нижняя сфера оказалась над кромкой; это ограниченный
@@ -245,8 +248,10 @@ E7.5b sweep-and-slide benchmark: bodies=1000 steps=60 totalMs=18892.6
 - Дискретный `StaticContactNarrowphase` сам по себе по-прежнему может
   протуннелировать быстрое тело; для перемещения нужно использовать
   `KinematicSweepSlide` или CCD E6.8.
-- `KinematicSweepSlide` поддерживает только `Sphere` и `Capsule`; `Box` и
-  `ConvexHull` отвергаются явно, чтобы не подменять их приближением.
+- `KinematicSweepSlide` поддерживает `Sphere`, `Capsule`, `Box` и
+  `ConvexHull`. Box/hull sweep поступательный: ориентация за вызов не
+  меняется, а опорные точки — вершины, поэтому вращательный CCD остаётся
+  follow-up.
 - `WorldCollisionQuery.sphereCast` не принимает `excludeBodyId`, поэтому
   собственный меш тела должен жить в другом экземпляре query или не быть
   зарегистрированным.

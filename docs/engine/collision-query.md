@@ -241,3 +241,21 @@ JAVA_HOME=~/.sdkman/candidates/java/temurin-19 mvn -B -pl engine-world clean tes
   это существующее требование E6.6, а не новое ограничение E7.4.
 - Все операции выполняются на одном симуляционном потоке; сервис не
   потокобезопасен, как и источники E6.
+
+## 9. Высотные запросы (E7.20, #341)
+
+```java
+HeightHit hit = query.heightAt(origin, up, maxDistance);
+```
+
+`heightAt` — это `raycast` лучом `-up` с готовым результатом высоты:
+`distance` — путь вниз, `height = -distance`, для промаха
+`distance = +∞`, `height = -∞`. Перегрузка с `Frame` принимает локальные
+координаты, а `heightQuery(List, up, maxDistance)` выполняет пакет с
+сохранением порядка и без повторной перестройки broadphase.
+
+`HeightHit` повторяет поля `CollisionHit` (системные и локальные точка и
+нормаль, материал, тело, кадр, треугольник) и дополнительно хранит знаковую
+высоту. Тесты `HeightQueryTest` покрывают аналитику, меш, тайл планеты,
+пакетный запрос и локальный кадр. Детали box/hull sweep — в
+[`height-sweep.md`](height-sweep.md).
