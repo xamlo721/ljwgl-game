@@ -184,9 +184,11 @@ mvn -B -pl engine -am test
 
 | Модуль | Тестов | Падений |
 |---|---:|---:|
-| engine-graphics | 588 | 0 |
-| engine-world | 512 | 0 |
-| engine (с `-am`) | 87 | 0 |
+| engine-graphics | 609 | 0 |
+| engine-world | 548 | 0 |
+| engine (с `-am`) | 99 | 0 |
+
+Полный прогон реактора — 1301 тест, 0 падений (`docs/engine/status.md`).
 
 ## 10. Ограничения и follow-up
 

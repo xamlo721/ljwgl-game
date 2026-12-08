@@ -276,7 +276,8 @@ mvn -B -pl engine-world -Dtest=WorldStreamingBenchmarkTest test
 Результат прогона на satomi-pc:
 
 - `mvn -B clean install -DskipTests` — BUILD SUCCESS по всем модулям.
-- `mvn -B -pl engine-world clean test` — 470 тестов, 0 failures, 0 errors.
+- `mvn -B -pl engine-world clean test` — 548 тестов, 0 failures, 0 errors.
+- Полный реактор — 1301 тест, 0 failures (`docs/engine/status.md`).
 - Benchmark #276 (indicative): caller tick p50 = 0.245 ms, p99 = 0.470 ms,
   max = 0.921 ms; mesh job p99 = 4.391 ms; 96 чанков, 96 заданий,
   кэш 1.67 MiB, hash `b210a9142b14eb41`.

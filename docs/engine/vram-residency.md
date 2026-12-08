@@ -243,12 +243,13 @@ mvn -B -pl engine -Dtest='ChunkGpuUploaderTest,WorldStreamingVramSchedulerTest' 
 Результат прогона на satomi-pc (2026-12-07):
 
 - `mvn -B clean install` — BUILD SUCCESS по всем модулям.
-- `engine-common` — 26 тестов, 0 failures.
+- `engine-common` — 29 тестов, 0 failures.
 - `engine-ui` — 16 тестов, 0 failures.
-- `engine-world` — 512 тестов, 0 failures.
+- `engine-world` — 548 тестов, 0 failures.
 - `engine-graphics` — 609 тестов, 0 failures.
-- `engine` — 98 тестов, 0 failures.
+- `engine` — 99 тестов, 0 failures.
 - `game` — тестов нет, сборка успешна.
+- Итого по реактору — 1301 тест, 0 failures (`docs/engine/status.md`).
 
 ## 10. Ограничения и follow-up
 

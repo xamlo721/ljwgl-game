@@ -6,12 +6,36 @@ Sapphire Engine — игровой движок общего назначени�
 
 - Java 17 (`maven.compiler.release=17`), сборка Apache Maven.
 - Оконный и вводный слой: GLFW через LWJGL 3.3.2.
-- Графика: OpenGL 3.3 Core, собственные рендереры и pass plan.
+- Графика: OpenGL 4.6 Core (ветка `gl46`), собственные рендереры и pass plan.
 - UI: собственный тулкит (виджеты, шрифтовые атласы, rich-text, drag-and-drop, tooltip, фокус, скролл).
 - Математика: JOML 1.9.9.
 - Событийная шина: `net.lenni0451.asmevents` (ASM 9.1).
-- Тесты: JUnit 5.10.2, 340 тестов в реакторе.
+- Тесты: JUnit 5.10.2, 1301 тест в реакторе.
 - Демо-приложение: модуль `game`, главный класс `game.Main`.
+
+## Фактическое состояние
+
+Состояние зафиксировано на ветке `gl46` (`441fe36`, 2026-12-08).
+
+- Графический путь — только OpenGL 4.6 Core. Fallback на 3.3, compatibility-профиль
+  и программная подмена версии отсутствуют: если драйвер не создаёт 4.6 core,
+  окно завершается явной ошибкой.
+- Полный прогон `mvn -B clean install -DskipTests && mvn -B test` даёт 1301 тест,
+  0 падений: `engine-common` 29, `engine-ui` 16, `engine-world` 548,
+  `engine-graphics` 609, `engine` 99; в `game` тестов нет.
+- R3500: headless-приёмка LOD/culling/seams и golden (#287/#288) проходит.
+  GPU-смок MDI/HLOD на R3500 не входит в автоматический прогон и остаётся ручным.
+- Paging (#238) реализован на уровне `engine-world` и ещё не подключён к
+  `PlanetChunkManager`, `WorldStreamingScheduler` и циклу рендера `engine`.
+- `VramPinning` (#284) защищает ресурсы только внутри своей `VramResidency`;
+  межтабличный eviction-планировщик и proactive trim отсутствуют.
+- `MaterialRenderRegistry` GL-free; `MaterialSpaceMeshElement` пока рисует один
+  диапазон, а atlas и `Texture2DArray` делят одно поле `textureLayer`.
+- Подробности: [`docs/engine/status.md`](docs/engine/status.md),
+  [`docs/engine/paging.md`](docs/engine/paging.md),
+  [`docs/engine/vram-residency.md`](docs/engine/vram-residency.md),
+  [`docs/engine/material-render-registry.md`](docs/engine/material-render-registry.md),
+  [`docs/engine/r3500-acceptance.md`](docs/engine/r3500-acceptance.md).
 
 ## Документация
 
@@ -21,6 +45,7 @@ Sapphire Engine — игровой движок общего назначени�
 - Инструкция для ИИ-агентов: [`docs/ai-agents.md`](docs/ai-agents.md)
 - Дорожная карта: [`docs/ENGINE_ROADMAP.md`](docs/ENGINE_ROADMAP.md)
 - Приёмка E6.14 (headless integration + benchmark): [`docs/E6.14_INTEGRATION_ACCEPTANCE.md`](docs/E6.14_INTEGRATION_ACCEPTANCE.md)
+- Статус движка и интеграционные ограничения: [`docs/engine/status.md`](docs/engine/status.md)
 
 ## Структура репозитория
 
@@ -44,8 +69,10 @@ git submodule update --init --recursive
 
 - JDK 17 или новее (рекомендуется Temurin 19).
 - Apache Maven 3.9+.
-- GPU и драйвер с OpenGL 3.3 Core.
-- Linux (X11 или Wayland), Windows или macOS. Для запуска окна нужна графическая сессия.
+- GPU и драйвер с OpenGL 4.6 Core (forward-compatible core profile).
+- Linux (X11 или Wayland) или Windows. macOS не поддерживается: там максимум
+  OpenGL 4.1, а ветка `gl46` не имеет fallback. Для запуска окна нужна
+  графическая сессия; в headless-CI используется Xvfb + Mesa software rendering.
 
 ## Сборка
 
@@ -71,6 +98,17 @@ mvn test
 ```bash
 mvn -pl engine-graphics test
 ```
+
+## Проверка документации
+
+```bash
+./scripts/check-docs.sh
+```
+
+Скрипт проверяет относительные ссылки в README и `docs/**`, запрещает
+устаревшие версии GL и старые счётчики тестов в README и `docs/engine/*`, а
+также сверяет число тестов из `docs/engine/status.md` с фактическими отчётами
+surefire (если они уже собраны) и с README.
 
 ## Запуск демо
 
