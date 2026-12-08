@@ -4,15 +4,19 @@ on:
   push:
     branches:
       - main
+      - gl46
       - "agent/**"
   pull_request:
     branches:
       - main
+      - gl46
+  workflow_dispatch:
 
 jobs:
   build:
+    name: build
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -36,3 +40,129 @@ jobs:
 
       - name: Test
         run: mvn -B test
+
+      - name: Documentation check
+        run: |
+          if [ -x scripts/check-docs.sh ]; then
+            ./scripts/check-docs.sh
+          else
+            echo "scripts/check-docs.sh отсутствует; проверка включится после #344"
+          fi
+
+      - name: Upload surefire reports
+        if: always()
+        uses: actions/upload-artifact@v3
+        with:
+          name: surefire-reports
+          path: |
+            */target/surefire-reports/**
+          if-no-files-found: ignore
+
+  gpu-smoke:
+    name: gpu-smoke
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      github.ref == 'refs/heads/gl46' ||
+      github.base_ref == 'gl46'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Set up JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+
+      - name: Install Xvfb and Mesa
+        run: |
+          export DEBIAN_FRONTEND=noninteractive
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb mesa-utils libgl1-mesa-dri
+
+      - name: Build
+        run: mvn -B -DskipTests clean install
+
+      - name: Prepare GPU smoke classpath
+        run: >-
+          mvn -B -q -pl engine-graphics test-compile
+          dependency:build-classpath -Dmdep.outputFile=/tmp/engine-graphics-cp.txt
+
+      - name: GPU smoke (gl46, water, MDI, culling)
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          set -euo pipefail
+          cd engine-graphics
+          CP="target/classes:target/test-classes:$(cat /tmp/engine-graphics-cp.txt)"
+          run_smoke() {
+            local main_class="$1"
+            local log="$2"
+            echo "=== ${main_class} ==="
+            xvfb-run -a -s "-screen 0 1280x720x24" \
+              java -cp "$CP" "$main_class" --context 2>&1 | tee "../${log}"
+          }
+          run_smoke com.xamlo.core.engine.graphics.Gl46Smoke gpu-gl46.log
+          run_smoke com.xamlo.core.engine.graphics.WaterSurfaceSmoke gpu-water.log
+          run_smoke com.xamlo.core.engine.graphics.GpuMdiSmoke gpu-mdi.log
+          run_smoke com.xamlo.core.engine.graphics.GpuCullingSmoke gpu-culling.log
+
+      - name: Compile terrain MDI smoke
+        run: |
+          javac -cp "engine-graphics/target/classes:$(cat /tmp/engine-graphics-cp.txt)" \
+            -d /tmp/gpu-smoke-classes scripts/gpu/TerrainMdiSmoke.java
+
+      - name: GPU smoke (terrain MDI)
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          set -euo pipefail
+          xvfb-run -a -s "-screen 0 1280x720x24" \
+            java -cp "/tmp/gpu-smoke-classes:engine-graphics/target/classes:engine-graphics/target/test-classes:$(cat /tmp/engine-graphics-cp.txt)" \
+            TerrainMdiSmoke --context 2>&1 | tee gpu-terrain.log
+
+      - name: Terrain checks (GL-free plan/shader/upload)
+        run: >-
+          mvn -B -pl engine-graphics
+          -Dtest='GpuTerrainMdiBatchTest,TerrainMdiShaderSourceTest,TerrainMdiPlanTest' test
+
+      - name: Upload GPU smoke artifacts
+        if: always()
+        uses: actions/upload-artifact@v3
+        with:
+          name: gpu-smoke
+          path: |
+            gpu-*.log
+            engine-graphics/target/*.png
+            engine-graphics/target/surefire-reports/**
+          if-no-files-found: ignore
+
+  ci-gate:
+    name: ci-gate
+    if: always()
+    needs:
+      - build
+      - gpu-smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Enforce required jobs
+        env:
+          BUILD_RESULT: ${{ needs.build.result }}
+          GPU_RESULT: ${{ needs.gpu-smoke.result }}
+        run: |
+          echo "build=${BUILD_RESULT} gpu-smoke=${GPU_RESULT}"
+          if [ "${BUILD_RESULT}" != "success" ]; then
+            echo "::error::build job result: ${BUILD_RESULT}"
+            exit 1
+          fi
+          if [ "${GPU_RESULT}" != "success" ] && [ "${GPU_RESULT}" != "skipped" ]; then
+            echo "::error::gpu-smoke job result: ${GPU_RESULT}"
+            exit 1
+          fi
+          echo "ci-gate: OK"
